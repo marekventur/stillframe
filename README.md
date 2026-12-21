@@ -40,7 +40,7 @@ Open [http://127.0.0.1:8787](http://127.0.0.1:8787) and keep the server running.
 2. Tap **Add photos** or drop images onto the page. Review up to 30 photos, add a shared caption, choose how the photos fit on the frame, and send.
 3. In **Frame gallery**, request photo access and get approval on the frame. You can then preview photos and download originals. With management access, you can display visible photos or delete photos from the frame.
 
-The browser converts photos to JPEG with a maximum long edge of 2560 pixels and sends the original EXIF capture date separately when available. Use **Sort by** to switch between **Photo date** and **Upload date**, and **Order** to choose the sort direction. The gallery labels missing or unverified capture dates and puts those photos last when sorting by photo date. Use **Load more photos** to continue browsing.
+The browser converts photos to JPEG with a maximum long edge of 2560 pixels and sends the original EXIF capture date separately when available. HEIC photos work in every browser: one that cannot open them, such as Chrome or Firefox, converts them itself with a bundled decoder. Use **Sort by** to switch between **Photo date** and **Upload date**, and **Order** to choose the sort direction. The gallery labels missing or unverified capture dates and puts those photos last when sorting by photo date. Use **Load more photos** to continue browsing.
 
 ### LAN and Cloudflare Access
 
@@ -83,6 +83,6 @@ gh workflow run release-android.yml --ref main -f "tag=$tag"
 
 ## License and upstream code
 
-Stillframe is licensed under [GPL-3.0-only](LICENSE). The [transport notices](transport/NOTICE), [Go dependency licenses](transport/DEPENDENCY-LICENSES), and [ZXing notices](app/src/main/assets/third-party/ZXing-NOTICE.txt) describe bundled components. Stillframe Web uses ExifReader 4.57.0 under [MPL-2.0](transport/cmd/stillframe-web/site/vendor/exif-reader.LICENSE).
+Stillframe is licensed under [GPL-3.0-only](LICENSE). The [transport notices](transport/NOTICE), [Go dependency licenses](transport/DEPENDENCY-LICENSES), and [ZXing notices](app/src/main/assets/third-party/ZXing-NOTICE.txt) describe bundled components. Stillframe Web uses ExifReader 4.57.0 under [MPL-2.0](transport/cmd/stillframe-web/site/vendor/exif-reader.LICENSE) and the unmodified WebAssembly build of [libheif](https://github.com/strukturag/libheif) from the npm package [libheif-js](https://github.com/catdad-experiments/libheif-js) 1.23.7 under [LGPL-3.0](transport/cmd/stillframe-web/site/vendor/libheif.LICENSE).
 
 Stillframe uses the [Unframeo protocol implementation](https://github.com/borje/unframeo/tree/149f60b5ac7702f2cbb0761185b0d49a7431bf3f). The vendored protocol code is in `transport/internal` and the Android binding is in `transport/mobile`. Compatibility can change when Frameo updates its software or relay.

@@ -5,6 +5,7 @@ package main
 import (
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -36,5 +37,24 @@ func TestWiFiRequiresPassword(t *testing.T) {
 				t.Fatal("missing browser sign-in challenge")
 			}
 		})
+	}
+}
+
+func TestOnlyHEICWorkerMayRunWebAssembly(t *testing.T) {
+	const host = "127.0.0.1:8787"
+	handler := (&server{}).routes(host)
+	for path, want := range map[string]bool{
+		"/": false, "/app.js": false, "/vendor/libheif-1.23.7.js": false, "/heic-worker.js": true,
+	} {
+		request := httptest.NewRequest(http.MethodGet, "http://"+host+path, nil)
+		response := httptest.NewRecorder()
+		handler.ServeHTTP(response, request)
+		if response.Code != http.StatusOK {
+			t.Errorf("%s: status = %d", path, response.Code)
+		}
+		policy := response.Header().Get("Content-Security-Policy")
+		if got := strings.Contains(policy, "wasm-unsafe-eval"); got != want {
+			t.Errorf("%s: WebAssembly allowed = %v, want %v", path, got, want)
+		}
 	}
 }

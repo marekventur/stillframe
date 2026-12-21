@@ -2,6 +2,7 @@
 
 const byId = (id) => document.getElementById(id);
 const maxPhotos = 30;
+const maxPhotoSide = 2560;
 const pageSize = 20;
 const state = {
   composing: false, draftPhoto: null, frames: [], frame: '', photos: [], selecting: false, sending: false,
@@ -315,6 +316,48 @@ function updateCaptionCount() {
   byId('caption-count').textContent = `${caption.value.length} / ${caption.maxLength}`;
 }
 
+async function isHEIC(file) {
+  const type = new TextDecoder('latin1').decode(await file.slice(4, 12).arrayBuffer());
+  return /^ftyp(hei[cxms]|hev[cxms]|mif1|msf1)$/.test(type);
+}
+
+// One worker at a time; it is ended after each photo, which frees its memory.
+function convertHEIC(file) {
+  return new Promise((resolve, reject) => {
+    const worker = new Worker('heic-worker.js');
+    const finish = (jpeg) => {
+      worker.terminate();
+      if (jpeg) resolve(jpeg);
+      else reject(new Error('Could not convert this photo.'));
+    };
+    worker.addEventListener('message', ({ data }) => finish(data));
+    worker.addEventListener('error', () => finish(null));
+    worker.postMessage({ file, maxSide: maxPhotoSide });
+  });
+}
+
+// Returns the photo with a URL the browser can show. "file" stays the original,
+// which holds the capture date. Safari opens HEIC itself; others need a copy.
+async function openPhoto(file) {
+  let url = URL.createObjectURL(file);
+  try {
+    await photoImage(url).decode();
+    return { file, url };
+  } catch (error) {
+    URL.revokeObjectURL(url);
+    if (!await isHEIC(file)) throw error;
+  }
+  const jpeg = await convertHEIC(file);
+  url = URL.createObjectURL(jpeg);
+  try {
+    await photoImage(url).decode();
+    return { file, url, jpeg };
+  } catch (error) {
+    URL.revokeObjectURL(url);
+    throw error;
+  }
+}
+
 async function addFiles(files) {
   if (state.selecting || state.sending || !files.length) return;
   state.selecting = true;
@@ -331,13 +374,9 @@ async function addFiles(files) {
       skipped++;
       continue;
     }
-    const url = URL.createObjectURL(file);
-    const image = photoImage(url);
     try {
-      await image.decode();
-      state.photos.push({ file, url });
+      state.photos.push(await openPhoto(file));
     } catch {
-      URL.revokeObjectURL(url);
       skipped++;
     }
   }
@@ -352,9 +391,10 @@ async function addFiles(files) {
 }
 
 async function prepareJPEG(entry) {
+  if (entry.jpeg) return entry.jpeg;
   const image = photoImage(entry.url);
   await image.decode();
-  const ratio = Math.min(1, 2560 / Math.max(image.naturalWidth, image.naturalHeight));
+  const ratio = Math.min(1, maxPhotoSide / Math.max(image.naturalWidth, image.naturalHeight));
   const canvas = document.createElement('canvas');
   canvas.width = Math.max(1, Math.round(image.naturalWidth * ratio));
   canvas.height = Math.max(1, Math.round(image.naturalHeight * ratio));
