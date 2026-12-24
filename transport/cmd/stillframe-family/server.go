@@ -345,6 +345,9 @@ func (s *server) photos(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		entry := photo{ID: p.ID, UploadDate: p.UploadDate}
+		if entry.UploadDate <= 0 { // Some frames do not say when a photo arrived.
+			entry.UploadDate = p.PhotoDate
+		}
 		sent := s.sent.get(p.ID)
 		if by := s.people[sent.By]; by != nil {
 			entry.By, entry.Mine = by.Name, by == me

@@ -26,6 +26,7 @@ fi
 
 rm -rf data/got data/state/pairings data/state/sent.json
 mkdir -p data/got
+[ ! -d older ] || export FAKE_SEED="$PWD/older" # Photos that are on the frame from the start.
 export FAKE_DIR="$PWD/data/got" FAKE_DELAY="${FAKE_DELAY:-1s}"
 # Kept, because a new hash logs every device out.
 [ -s data/hash ] || ./family-fake -hash-password <<<"$password" > data/hash

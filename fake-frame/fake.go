@@ -18,6 +18,7 @@ import (
 
 	"github.com/borje/unframeo/internal/frameo"
 	"github.com/borje/unframeo/internal/frameo/frameotest"
+	"github.com/borje/unframeo/internal/frameo/pb"
 	"github.com/borje/unframeo/internal/sdg/sdgtest"
 	"github.com/borje/unframeo/mobile"
 )
@@ -61,6 +62,23 @@ func (w wire) Recv() ([]byte, error) {
 	return msg, nil
 }
 
+// seed puts the JPEGs in $FAKE_SEED on the frame, as photos from other senders
+// that arrived over the past months.
+func seed(frame *frameotest.Frame) {
+	paths, _ := filepath.Glob(filepath.Join(os.Getenv("FAKE_SEED"), "*.jpg"))
+	frame.Servable = map[int64]frameotest.Servable{}
+	for i, path := range paths {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			log.Fatal(err)
+		}
+		id := int64(1000 + i)
+		at := time.Now().AddDate(0, 0, -20-9*i).UnixMilli()
+		frame.Library = append(frame.Library, &pb.MediaMetaData{MediaId: id, CaptureDate: at, ReceiveDate: at, IsVisible: true})
+		frame.Servable[id] = frameotest.Servable{Data: data, Extension: "jpg", CaptureDate: at}
+	}
+}
+
 func init() {
 	if os.Getenv("FAKE_DIR") == "" {
 		log.Fatal("this is the fake build: set FAKE_DIR")
@@ -80,6 +98,9 @@ func init() {
 		frame.GetMediaType = frameo.TypeGetMedia
 		frame.DeleteType = frameo.TypeDeleteMedia
 		frame.VisibilityType = frameo.TypeChangeMediaVisibility
+		if os.Getenv("FAKE_SEED") != "" {
+			seed(frame)
+		}
 		_, err := grid.AddPairing(code[:len(code)-3], sdgtest.PairingDevice(code, func(err error) { log.Printf("FAKE pairing: %v", err) }),
 			func(t *sdgtest.Tunnel) { frame.Serve(wire{t, name, frame}); frame.Hangup() })
 		if err != nil {
