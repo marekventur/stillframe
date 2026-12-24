@@ -28,6 +28,11 @@ listens on 127.0.0.1 only and needs a reverse proxy with HTTPS that sets
 the web page, run the same command as the same user with `-pair ID` and type the
 friend code; the running server picks it up.
 
+`-archive DIR` keeps a copy of everything on the frame: the original files, also of
+videos and hidden photos, and for each an `ID.json` with its caption and dates. It
+starts after a minute and looks for new ones every six hours. Nothing is ever
+removed from there, also not when somebody deletes a photo from the frame.
+
 `-setup` adds the page `/einrichten`, where people are paired. Only start with it
 while the site cannot be reached by strangers, or block `/einrichten`,
 `/api/pairings/*` and `/api/access` in the proxy.

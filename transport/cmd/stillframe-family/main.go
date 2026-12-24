@@ -36,6 +36,7 @@ func main() {
 	config := flag.String("family", "", "JSON file with the people")
 	hashFile := flag.String("password-hash", "", "file with the hash of the shared password")
 	state := flag.String("state", "", "directory for the pairings and who sent what")
+	archiveDir := flag.String("archive", "", "keep a copy of everything on the frame in this directory")
 	setup := flag.Bool("setup", false, "offer the page for pairing people with the frame")
 	hash := flag.Bool("hash-password", false, "read a password from standard input, print its hash and exit")
 	flag.Parse()
@@ -66,6 +67,13 @@ func main() {
 	listener, err := listen(*socket, *port)
 	if err != nil {
 		log.Fatal(err)
+	}
+	if *archiveDir != "" {
+		a, err := s.newArchive(*archiveDir)
+		if err != nil {
+			log.Fatal(err)
+		}
+		go a.run(s.viewer.paired)
 	}
 	log.Printf("serving %s on %s, setup page: %v", *host, listener.Addr(), *setup)
 	log.Fatal((&http.Server{
