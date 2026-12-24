@@ -102,8 +102,16 @@ func TestLogin(t *testing.T) {
 	if !s.auth.cookieValid(c.Value) || !c.Secure || !c.HttpOnly || c.MaxAge != 31536000 {
 		t.Errorf("cookie: %+v", c)
 	}
+	for range maxTotalFailures + 1 { // Junk is not a guess.
+		if got := try(" ").Code; got != 400 {
+			t.Fatalf("empty password: %d", got)
+		}
+		if got := try("admin123").Code; got != 401 {
+			t.Fatalf("short password: %d", got)
+		}
+	}
 	for range maxFailures {
-		if got := try("falsch").Code; got != 401 {
+		if got := try("ein falsches Passwort").Code; got != 401 {
 			t.Fatalf("wrong password: %d", got)
 		}
 	}

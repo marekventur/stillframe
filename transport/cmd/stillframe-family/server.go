@@ -108,20 +108,33 @@ func clientAddress(r *http.Request) string {
 	return host
 }
 
+const wrongPassword = "Das Passwort stimmt nicht. Achte auf Groß- und Kleinschreibung."
+
 func (s *server) login(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, 4096)
 	if err := r.ParseForm(); err != nil {
 		s.loginPage(w, http.StatusBadRequest, "Das hat nicht geklappt. Bitte versuche es noch einmal.")
 		return
 	}
+	password := r.PostForm.Get("password")
+	// Bots post junk to every site. Counted as guesses, it would close the login
+	// for the family. No hash is ever made of a password this short.
+	switch n := len(strings.TrimSpace(password)); {
+	case n == 0:
+		s.loginPage(w, http.StatusBadRequest, "Bitte gib das Passwort ein.")
+		return
+	case n < minPassword:
+		s.loginPage(w, http.StatusUnauthorized, wrongPassword)
+		return
+	}
 	address := clientAddress(r)
-	switch s.auth.login(address, r.PostForm.Get("password")) {
+	switch s.auth.login(address, password) {
 	case loginOK:
 		setCookie(w, loginCookie, s.auth.makeCookie(), int(cookieAge.Seconds()))
 		http.Redirect(w, r, "/", http.StatusSeeOther)
 	case loginWrong:
 		log.Printf("login: wrong password from %s", address)
-		s.loginPage(w, http.StatusUnauthorized, "Das Passwort stimmt nicht. Achte auf Groß- und Kleinschreibung.")
+		s.loginPage(w, http.StatusUnauthorized, wrongPassword)
 	case loginBlocked:
 		log.Printf("login: blocked %s, too many failures", address)
 		s.loginPage(w, http.StatusTooManyRequests, "Zu viele Versuche. Bitte warte 15 Minuten und versuche es noch einmal.")

@@ -42,8 +42,8 @@ func main() {
 	if *hash {
 		line, _ := bufio.NewReader(os.Stdin).ReadString('\n')
 		password := strings.TrimSpace(line)
-		if len(password) < 12 {
-			log.Fatal("use at least 12 characters")
+		if len(password) < minPassword {
+			log.Fatalf("use at least %d characters", minPassword)
 		}
 		out, err := hashPassword(password)
 		if err != nil {
