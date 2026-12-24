@@ -416,7 +416,6 @@ function openPhoto(photo) {
 
 function closeOpened() {
   if (state.open?.url) URL.revokeObjectURL(state.open.url);
-  clearTimeout(state.open?.timer);
   state.open = null;
 }
 
@@ -433,7 +432,6 @@ async function showPhoto(photo) {
   $('delete').hidden = !(photo.mine && state.gallery.canDelete);
   $('save').disabled = true;
   $('photoStatus').textContent = '';
-  opened.timer = setTimeout(() => { $('photoStatus').textContent = 'Das Foto wird noch schärfer …'; }, 1000);
   try {
     const blob = await api(`photos/${photo.id}`);
     if (state.open !== opened) return;
@@ -446,11 +444,8 @@ async function showPhoto(photo) {
     if (state.open !== opened) return;
     if (fits) $('photo').src = opened.url;
     $('save').disabled = false;
-    $('photoStatus').textContent = '';
   } catch (error) {
     if (state.open === opened) $('photoStatus').textContent = error.message;
-  } finally {
-    clearTimeout(opened.timer);
   }
 }
 
