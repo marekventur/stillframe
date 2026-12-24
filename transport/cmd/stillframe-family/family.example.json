@@ -1,0 +1,7 @@
+{
+  "viewer": "anna",
+  "people": [
+    { "id": "anna", "name": "Anna" },
+    { "id": "bernd", "name": "Bernd" }
+  ]
+}

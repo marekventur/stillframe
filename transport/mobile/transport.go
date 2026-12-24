@@ -271,6 +271,16 @@ func (c *Connection) SendWithCaptureDate(path, caption string, fit bool, capture
 	return c.sendPhoto(photo)
 }
 
+// SendWithID is SendWithCaptureDate for a caller that chooses the photo's id, so
+// that it can find the photo in the frame's list later. Never reuse an id.
+func (c *Connection) SendWithID(id int64, path, caption string, fit bool, captureDate int64) error {
+	photo := frameo.Photo{ID: id, Path: path, Extension: "jpg", Caption: caption, Fit: fit, SkipFileTime: true}
+	if captureDate > 0 {
+		photo.Taken = time.UnixMilli(captureDate)
+	}
+	return c.sendPhoto(photo)
+}
+
 func (c *Connection) sendPhoto(photo frameo.Photo) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()

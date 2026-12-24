@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#ffffff">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Bilderrahmen">
+  <title>Bilderrahmen</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="/style.css">
+  <script src="/vendor/exif-reader-4.57.0.js" defer></script>
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <header class="bar">
+    <h1>Bilderrahmen</h1>
+    <button type="button" class="who" id="who" hidden></button>
+  </header>
+
+  <input type="file" id="files" accept="image/*" multiple hidden>
+
+  <main id="gallery">
+    <p class="notice" id="notice" role="status" hidden></p>
+    <div class="tabs" id="tabs" role="group" aria-label="Welche Fotos?" hidden>
+      <button type="button" data-filter="all" aria-pressed="true">Alle Fotos</button>
+      <button type="button" data-filter="mine" aria-pressed="false">Von mir</button>
+    </div>
+    <div class="grid" id="grid"></div>
+    <div class="empty" id="empty" role="status"></div>
+  </main>
+
+  <main id="draft" hidden>
+    <h2 id="draftTitle" tabindex="-1"></h2>
+    <div class="grid chosen" id="chosen"></div>
+    <button type="button" class="btn" id="addMore">Weitere Fotos hinzufügen</button>
+    <label class="field" for="caption"><span id="captionLabel">Bildunterschrift (freiwillig)</span>
+      <textarea id="caption" rows="2" maxlength="200" placeholder="Zum Beispiel: Viele Grüße aus dem Urlaub!"></textarea></label>
+    <label class="switch"><span><strong>Ganzes Foto zeigen</strong><small id="fitHelp"></small></span>
+      <input type="checkbox" role="switch" id="fit" aria-describedby="fitHelp" checked></label>
+  </main>
+
+  <footer class="actions">
+    <p id="status" role="status" hidden></p>
+    <div class="buttons">
+      <button type="button" class="btn" id="cancel" hidden>Abbrechen</button>
+      <button type="button" class="btn primary" id="main">Fotos schicken</button>
+    </div>
+  </footer>
+
+  <dialog id="personDialog" aria-labelledby="personTitle">
+    <h2 id="personTitle">Wer bist du?</h2>
+    <p class="muted">Dein Name steht auf dem Bilderrahmen bei deinen Fotos.</p>
+    <div class="people" id="people"></div>
+    <form method="post" action="/logout" id="logout"><button type="submit" class="link">Abmelden</button></form>
+  </dialog>
+
+  <dialog id="photoDialog" class="photo" aria-labelledby="photoTitle">
+    <div class="stage"><img id="photo" alt="Foto auf dem Bilderrahmen"></div>
+    <h2 id="photoTitle"></h2>
+    <p id="photoStatus" class="muted" role="status"></p>
+    <div class="buttons">
+      <button type="button" class="btn danger" id="delete">Löschen</button>
+      <button type="button" class="btn" id="save">Speichern</button>
+      <button type="button" class="btn primary" id="close" autofocus>Schließen</button>
+    </div>
+  </dialog>
+
+  <dialog id="confirmDialog" aria-labelledby="confirmTitle">
+    <form method="dialog">
+      <h2 id="confirmTitle">Foto löschen?</h2>
+      <p>Es verschwindet vom Bilderrahmen und lässt sich nicht zurückholen.</p>
+      <div class="buttons"><button class="btn" value="no" autofocus>Behalten</button><button class="btn danger" value="yes">Löschen</button></div>
+    </form>
+  </dialog>
+</body>
+</html>
