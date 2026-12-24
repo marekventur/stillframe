@@ -19,6 +19,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"unicode/utf8"
 
 	"github.com/borje/unframeo/mobile"
@@ -50,6 +51,8 @@ type server struct {
 	// Small photos wait here, so that only one at a time queues for the frame
 	// and sending, listing and large photos are not stuck behind a gallery.
 	previewLane chan struct{}
+	captions    captions
+	lastUse     atomic.Int64 // By somebody who is logged in; nanoseconds since 1970.
 }
 
 func respond(w http.ResponseWriter, value any) {
@@ -368,6 +371,9 @@ func (s *server) photos(w http.ResponseWriter, r *http.Request) {
 		if by := s.people[sent.By]; by != nil {
 			entry.By, entry.Mine = by.Name, by == me
 			entry.Caption, entry.Width, entry.Height = sent.Caption, sent.Width, sent.Height
+		}
+		if entry.Caption == "" {
+			entry.Caption = s.captions.get(p.ID)
 		}
 		photos = append(photos, entry)
 	}

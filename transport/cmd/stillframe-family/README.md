@@ -30,7 +30,9 @@ friend code; the running server picks it up.
 
 `-archive DIR` keeps a copy of everything on the frame: the original files, also of
 videos and hidden photos, and for each an `ID.json` with its caption and dates. It
-starts after a minute and looks for new ones every six hours. Nothing is ever
+starts after a minute and looks for new ones every six hours, but only copies while
+nobody has used the page for ten minutes. Files over 64 MB are left out and logged. Set
+`GOMEMLIMIT`: a file takes several times its size in memory. Nothing is ever
 removed from there, also not when somebody deletes a photo from the frame.
 
 `-setup` adds the page `/einrichten`, where people are paired. Only start with it

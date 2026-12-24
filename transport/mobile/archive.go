@@ -63,6 +63,9 @@ func (c *Connection) ListAll() ([]ArchiveItem, error) {
 	return items, nil
 }
 
+// ErrTooLarge is in the error for a file over maxBytes.
+var ErrTooLarge = frameo.ErrTooLarge
+
 // FetchOriginal reads one file from the frame, refusing anything over maxBytes.
 func (c *Connection) FetchOriginal(id int64, maxBytes int, timeout time.Duration) (*Original, error) {
 	if id == 0 {

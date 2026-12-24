@@ -222,6 +222,9 @@ const MediaAttempts = 2
 // could ask this process to allocate gigabytes.
 const maxMediaBytes = 256 << 20
 
+// ErrTooLarge is in the error for a file over Fetch.MaxBytes. It adds no words.
+var ErrTooLarge = errors.New("")
+
 // ErrMediaTimeout reports that the frame stopped sending. It is the only
 // failure worth asking about again, so it is distinguishable from the rest.
 var ErrMediaTimeout = errors.New("frameo: the frame stopped sending the photo")
@@ -470,8 +473,8 @@ func (c *Client) getMediaOnce(parent context.Context, f Fetch, retry bool) (*Dow
 				limit = f.MaxBytes
 			}
 			if want > limit {
-				return nil, fmt.Errorf("frameo: the frame offered %d bytes for photo %d, over the %d byte limit",
-					want, f.ID, limit)
+				return nil, fmt.Errorf("frameo: the frame offered %d bytes for photo %d, over the %d byte limit%w",
+					want, f.ID, limit, ErrTooLarge)
 			}
 			// A header begins a transfer, so a second one replaces the first
 			// rather than adding to it. That is the frame's own model -- the

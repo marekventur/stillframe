@@ -15,6 +15,8 @@ import (
 	"regexp"
 	"slices"
 	"strconv"
+	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -22,11 +24,14 @@ import (
 )
 
 const (
-	maxArchiveFile = 128 << 20 // Held in memory while it arrives.
-	minFreeDisk    = 4 << 30   // Leave this to the rest of the server.
-	giveUpAfter    = 5         // Failures in a row, when the frame is probably off.
+	// Held in memory while it arrives, and takes several times its size there.
+	maxArchiveFile = 64 << 20
+	minFreeDisk    = 4 << 30 // Leave this to the rest of the server.
+	giveUpAfter    = 5       // Failures in a row, when the frame is probably off.
 	archiveEvery   = 6 * time.Hour
 	archiveRetry   = time.Hour
+	// A file can hold up the page for a minute or more, so the family goes first.
+	quietFor = 10 * time.Minute
 )
 
 // archive copies everything that is on the frame to a folder, one file at a time,
@@ -35,11 +40,63 @@ const (
 // and list.json is the frame's own list as of the last round.
 type archive struct {
 	dir   string
-	pause time.Duration // Between two files, so that the family gets its turn.
+	pause time.Duration // Between two files.
+	quiet func()        // Waits until nobody is using the page.
 	free  func(dir string) uint64
 	list  func() ([]mobile.ArchiveItem, error)
 	fetch func(id int64, kind string) (*mobile.Original, error)
 	by    func(id int64) string
+	saved func(archived)
+}
+
+// captions of photos that were not sent from here. The frame's list has none, so
+// they are known once a photo is in the archive.
+type captions struct {
+	mu  sync.Mutex
+	all map[int64]string
+}
+
+func (c *captions) get(id int64) string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.all[id]
+}
+
+func (c *captions) add(entry archived) {
+	text := strings.TrimSpace(entry.Caption)
+	if text == "" {
+		return
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.all == nil {
+		c.all = map[int64]string{}
+	}
+	c.all[entry.ID] = text
+}
+
+// load reads the captions of everything in the archive.
+func (c *captions) load(dir string) error {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return err
+	}
+	for _, e := range entries {
+		if !strings.HasSuffix(e.Name(), ".json") || e.Name() == "list.json" {
+			continue
+		}
+		data, err := os.ReadFile(filepath.Join(dir, e.Name()))
+		if err != nil {
+			return err
+		}
+		var entry archived
+		if err := json.Unmarshal(data, &entry); err != nil {
+			log.Printf("archive: %s: %v", e.Name(), err)
+			continue
+		}
+		c.add(entry)
+	}
+	return nil
 }
 
 type archived struct {
@@ -60,6 +117,9 @@ func (s *server) newArchive(dir string) (*archive, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
+	if err := s.captions.load(dir); err != nil {
+		return nil, err
+	}
 	onFrame := func(do func(*mobile.Connection) error) error {
 		v := s.viewer
 		v.acquire(context.Background())
@@ -74,7 +134,12 @@ func (s *server) newArchive(dir string) (*archive, error) {
 		return err
 	}
 	return &archive{
-		dir: dir, pause: time.Second, free: freeDisk,
+		dir: dir, pause: time.Second, free: freeDisk, saved: s.captions.add,
+		quiet: func() {
+			for left := s.busyFor(); left > 0; left = s.busyFor() {
+				time.Sleep(left)
+			}
+		},
 		list: func() (items []mobile.ArchiveItem, err error) {
 			err = onFrame(func(c *mobile.Connection) error { items, err = c.ListAll(); return err })
 			return items, err
@@ -113,6 +178,7 @@ func (a *archive) run(paired func() bool) {
 
 // round copies what is missing.
 func (a *archive) round() error {
+	a.quiet()
 	items, err := a.list()
 	if err != nil {
 		return err
@@ -134,12 +200,16 @@ func (a *archive) round() error {
 	slices.SortStableFunc(missing, func(x, y mobile.ArchiveItem) int {
 		return btoi(x.Type != "picture") - btoi(y.Type != "picture")
 	})
-	done, failed, inARow := 0, 0, 0
+	done, failed, tooLarge, inARow := 0, 0, 0, 0
 	for _, item := range missing {
 		if a.free(a.dir) < minFreeDisk {
 			return fmt.Errorf("stopped after %d of %d: the disk is too full", done, len(missing))
 		}
-		if err := a.copy(item); err != nil {
+		a.quiet()
+		if err := a.copy(item); errors.Is(err, mobile.ErrTooLarge) {
+			log.Printf("archive: left out: %v", err)
+			tooLarge++
+		} else if err != nil {
 			log.Printf("archive: %s %d: %v", item.Type, item.ID, err)
 			failed++
 			if inARow++; inARow == giveUpAfter {
@@ -151,11 +221,16 @@ func (a *archive) round() error {
 		}
 		time.Sleep(a.pause)
 	}
-	log.Printf("archive: %d on the frame, %d new copied, %d failed", len(items), done, failed)
+	log.Printf("archive: %d on the frame, %d new copied, %d failed, %d too large", len(items), done, failed, tooLarge)
 	if inARow == giveUpAfter {
 		return errors.New("gave up for now, too many failures in a row")
 	}
 	return nil
+}
+
+// busyFor is how long to wait before the page counts as unused.
+func (s *server) busyFor() time.Duration {
+	return time.Until(time.Unix(0, s.lastUse.Load()).Add(quietFor))
 }
 
 func btoi(b bool) int {
@@ -176,8 +251,8 @@ func (a *archive) copy(item mobile.ArchiveItem) error {
 	if err != nil {
 		return err
 	}
-	ext := got.Extension // The frame's word, so it must not become a path or replace the .json.
-	if !plainExtension.MatchString(ext) || ext == "json" {
+	ext := got.Extension // The frame's word, so it must not become a path or replace a file of ours.
+	if !plainExtension.MatchString(ext) || ext == "json" || ext == "thumb" {
 		ext = "bin"
 	}
 	sum := sha256.Sum256(got.Data)
@@ -201,7 +276,11 @@ func (a *archive) copy(item mobile.ArchiveItem) error {
 	if err != nil {
 		return err
 	}
-	return writeFile(a.path(item.ID, "json"), data)
+	if err := writeFile(a.path(item.ID, "json"), data); err != nil {
+		return err
+	}
+	a.saved(entry)
+	return nil
 }
 
 func freeDisk(dir string) uint64 {

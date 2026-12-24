@@ -236,6 +236,9 @@ func (s *server) handler() http.Handler {
 			}
 			return
 		}
+		if !public(r.URL.Path) {
+			s.lastUse.Store(time.Now().UnixNano())
+		}
 		mux.ServeHTTP(w, r)
 	})
 }

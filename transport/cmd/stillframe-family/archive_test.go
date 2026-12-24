@@ -5,9 +5,11 @@ package main
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/borje/unframeo/mobile"
 )
@@ -18,12 +20,18 @@ func TestArchive(t *testing.T) {
 	var asked []int64
 	broken := int64(8)
 	space := uint64(minFreeDisk)
+	quiets := 0
 	a := &archive{
-		dir: dir, free: func(string) uint64 { return space },
+		quiet: func() { quiets++ },
+		saved: func(archived) {},
+		dir:   dir, free: func(string) uint64 { return space },
 		list: func() ([]mobile.ArchiveItem, error) { return items, nil },
 		by:   func(id int64) string { return map[int64]string{-7: "Anna"}[id] },
 		fetch: func(id int64, _ string) (*mobile.Original, error) {
 			asked = append(asked, id)
+			if id >= 200 {
+				return nil, fmt.Errorf("too large%w", mobile.ErrTooLarge)
+			}
 			if id == broken {
 				return nil, errors.New("broken")
 			}
@@ -57,6 +65,10 @@ func TestArchive(t *testing.T) {
 	if file, _ := os.ReadFile(filepath.Join(dir, got.File)); string(file) != "photo" {
 		t.Errorf("file: %q", file)
 	}
+	var c captions
+	if err := c.load(dir); err != nil || c.get(-7) != "Grüße" || c.get(8) != "" {
+		t.Errorf("captions: %v %v", c.all, err)
+	}
 	round(8) // Only what failed.
 
 	broken, items = 0, items[2:] // Two are gone from the frame, and stay here.
@@ -78,8 +90,30 @@ func TestArchive(t *testing.T) {
 	if err := a.round(); err == nil || len(asked) != giveUpAfter {
 		t.Errorf("with the frame off: %v after %d", err, len(asked))
 	}
+	a.fetch, items = good, nil
+	for id := range int64(giveUpAfter + 2) {
+		items = append(items, mobile.ArchiveItem{ID: 200 + id, Type: "video"})
+	}
+	quiets = 0
+	round(200, 201, 202, 203, 204, 205, 206) // Too large is no reason to give up.
+	if quiets != 8 {
+		t.Errorf("waited for a quiet moment %d times", quiets)
+	}
 	a.fetch, asked, space = good, nil, minFreeDisk-1
 	if err := a.round(); err == nil || len(asked) != 0 {
 		t.Errorf("with a full disk: %v after %d", err, len(asked))
+	}
+}
+
+func TestQuiet(t *testing.T) {
+	s := testServer(t, false)
+	s.do(call{method: "GET", path: "/", loggedOut: true})
+	s.do(call{method: "GET", path: "/login", loggedOut: true})
+	if s.busyFor() > 0 {
+		t.Error("strangers can hold up the archive")
+	}
+	s.do(call{method: "GET", path: "/api/status"})
+	if left := s.busyFor(); left < quietFor-time.Minute || left > quietFor {
+		t.Errorf("busy for %v after somebody used the page", left)
 	}
 }

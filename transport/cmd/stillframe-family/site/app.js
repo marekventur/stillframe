@@ -498,7 +498,7 @@ $('save').addEventListener('click', async () => {
 
 $('delete').addEventListener('click', async () => {
   const { photo } = state.open;
-  if (!await ask('Dieses Foto löschen?', 'Es verschwindet vom Bilderrahmen und lässt sich nicht zurückholen.', 'Behalten', 'Löschen', true)) return;
+  if (!await ask('Dieses Foto löschen?', 'Es verschwindet vom Bilderrahmen. In der Sicherungskopie der Fotos bleibt es erhalten.', 'Behalten', 'Löschen', true)) return;
   if (state.open?.photo !== photo) return;
   state.busy = 'delete';
   $('delete').disabled = true;
