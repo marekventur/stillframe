@@ -38,7 +38,7 @@ func main() {
 	flag.Parse()
 	if *hash {
 		line, _ := bufio.NewReader(os.Stdin).ReadString('\n')
-		password := strings.TrimRight(line, "\r\n")
+		password := strings.TrimSpace(line)
 		if len(password) < 12 {
 			log.Fatal("use at least 12 characters")
 		}
@@ -146,7 +146,14 @@ func (s *server) handler() http.Handler {
 		mux.HandleFunc("DELETE /api/pairings/{person}", s.unpair)
 		mux.HandleFunc("POST /api/access", s.access)
 	}
-	mux.Handle("GET /", http.FileServerFS(s.site))
+	files := http.FileServerFS(s.site)
+	mux.HandleFunc("GET /", func(w http.ResponseWriter, r *http.Request) {
+		if !s.setup && strings.HasPrefix(r.URL.Path, "/einrichten") {
+			http.NotFound(w, r)
+			return
+		}
+		files.ServeHTTP(w, r)
+	})
 
 	origin := http.NewCrossOriginProtection()
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

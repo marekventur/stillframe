@@ -575,6 +575,16 @@ func TestGetMedia(t *testing.T) {
 
 // TestGetMediaInManySegments covers the other shape a frame might use: the
 // photo arriving as a stream of small messages rather than one large one.
+func TestGetMediaRefusesMoreThanAsked(t *testing.T) {
+	c := setup(t, servingFrame(7, photoBytes(5000)))
+	if _, err := c.GetMedia(testCtx(t), frameo.Fetch{ID: 7, MaxBytes: 4999}); err == nil {
+		t.Error("a photo over the limit was downloaded")
+	}
+	if _, err := setup(t, servingFrame(7, photoBytes(5000))).GetMedia(testCtx(t), frameo.Fetch{ID: 7, MaxBytes: 5000}); err != nil {
+		t.Errorf("a photo at the limit: %v", err)
+	}
+}
+
 func TestGetMediaInManySegments(t *testing.T) {
 	want := photoBytes(50000)
 	frame := servingFrame(7, want)

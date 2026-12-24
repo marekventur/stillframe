@@ -19,7 +19,7 @@ const testPassword = "ein gutes passwort"
 func testServer(t *testing.T, setup bool) *server {
 	t.Helper()
 	dir := t.TempDir()
-	hash, err := hashPassword(testPassword)
+	hash, err := hashPassword(testPassword + " ")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -205,7 +205,7 @@ func TestDeletingNeedsTheSender(t *testing.T) {
 
 func TestSetupIsOnlyThereWhenAskedFor(t *testing.T) {
 	calls := []call{
-		{method: "GET", path: "/einrichten"}, {method: "POST", path: "/api/pairings/a", body: `{"code":"x"}`},
+		{method: "GET", path: "/einrichten"}, {method: "GET", path: "/einrichten.html"}, {method: "GET", path: "/einrichten.js"}, {method: "POST", path: "/api/pairings/a", body: `{"code":"x"}`},
 		{method: "DELETE", path: "/api/pairings/x"}, {method: "POST", path: "/api/access", body: "x"},
 	}
 	off, on := testServer(t, false), testServer(t, true)

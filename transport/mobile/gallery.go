@@ -96,7 +96,7 @@ func (c *Connection) FetchPhoto(id int64, preview bool, path string) (string, er
 	if _, listed := c.photoIDs[id]; !listed {
 		return "", errors.New("Refresh the gallery and choose a photo from the list.")
 	}
-	fetch := frameo.Fetch{ID: id, Attempts: 1, Timeout: 35 * time.Second}
+	fetch := frameo.Fetch{ID: id, Attempts: 1, Timeout: 35 * time.Second, MaxBytes: c.MaxPhotoBytes}
 	if preview {
 		fetch.Size = frameo.SizePreview
 		fetch.Timeout = 8 * time.Second

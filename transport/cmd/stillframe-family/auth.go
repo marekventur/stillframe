@@ -51,8 +51,10 @@ type auth struct {
 	total    []time.Time
 }
 
+// Phones like to add a space after a suggested word, so spaces around a password
+// never count, neither when it is set nor at login.
 func deriveKey(password string, salt []byte) ([]byte, error) {
-	return scrypt.Key([]byte(password), salt, 1<<14, 8, 1, 64)
+	return scrypt.Key([]byte(strings.TrimSpace(password)), salt, 1<<14, 8, 1, 64)
 }
 
 func hashPassword(password string) (string, error) {

@@ -280,6 +280,9 @@ type Fetch struct {
 	Attempts int
 	// Timeout bounds each attempt separately. Zero means MediaTimeout.
 	Timeout time.Duration
+	// MaxBytes refuses anything larger, before it is downloaded. Zero means
+	// the general limit, maxMediaBytes.
+	MaxBytes int
 	// Type overrides the message number. Zero means TypeGetMedia.
 	//
 	// It is the last override of its kind: the other message numbers were
@@ -462,9 +465,13 @@ func (c *Client) getMediaOnce(parent context.Context, f Fetch, retry bool) (*Dow
 				return nil, fmt.Errorf("frameo: photo %d: %w", f.ID, err)
 			}
 			want = size + extra
-			if want > maxMediaBytes {
+			limit := maxMediaBytes
+			if f.MaxBytes > 0 && f.MaxBytes < limit {
+				limit = f.MaxBytes
+			}
+			if want > limit {
 				return nil, fmt.Errorf("frameo: the frame offered %d bytes for photo %d, over the %d byte limit",
-					want, f.ID, maxMediaBytes)
+					want, f.ID, limit)
 			}
 			// A header begins a transfer, so a second one replaces the first
 			// rather than adding to it. That is the frame's own model -- the

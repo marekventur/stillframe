@@ -112,7 +112,7 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	address := clientAddress(r)
-	switch s.auth.login(address, strings.TrimSpace(r.PostForm.Get("password"))) {
+	switch s.auth.login(address, r.PostForm.Get("password")) {
 	case loginOK:
 		setCookie(w, loginCookie, s.auth.makeCookie(), int(cookieAge.Seconds()))
 		http.Redirect(w, r, "/", http.StatusSeeOther)
@@ -131,6 +131,7 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) {
 func (s *server) logout(w http.ResponseWriter, r *http.Request) {
 	setCookie(w, loginCookie, "", -1)
 	setCookie(w, personCookie, "", -1)
+	w.Header().Set("Clear-Site-Data", `"cache"`) // Small copies of the photos.
 	http.Redirect(w, r, "/login", http.StatusSeeOther)
 }
 

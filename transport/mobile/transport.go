@@ -218,6 +218,9 @@ func Forget(path, name string) error {
 
 // Connection is a serial photo transfer session with a paired frame.
 type Connection struct {
+	// MaxPhotoBytes makes FetchPhoto refuse larger files. Zero: no own limit.
+	MaxPhotoBytes int
+
 	client       *frameo.Client
 	grid         *sdg.Grid
 	photoIDs     map[int64]bool // Media ID to slideshow visibility.

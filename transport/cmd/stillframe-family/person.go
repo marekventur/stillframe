@@ -12,6 +12,8 @@ import (
 
 const (
 	idleTime = 30 * time.Second
+	// Downloads are held in memory, and a frame can also hold long videos.
+	maxDownload = 32 << 20
 	// Each person is paired with the one frame, under this local label.
 	frameLabel = "frame"
 )
@@ -76,6 +78,7 @@ func (p *person) connect() error {
 	}
 	conn, err := mobile.Connect(p.path, frameLabel)
 	if err == nil {
+		conn.MaxPhotoBytes = maxDownload
 		p.conn = conn
 	}
 	return err
