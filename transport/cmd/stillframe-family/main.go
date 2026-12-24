@@ -88,7 +88,7 @@ func newServer(host, config, hashFile, state string, setup bool) (*server, error
 	if err != nil {
 		return nil, err
 	}
-	sent, err := loadSenders(filepath.Join(state, "sent.json"))
+	sent, err := loadSent(filepath.Join(state, "sent.json"))
 	if err != nil {
 		return nil, err
 	}
@@ -111,7 +111,7 @@ func newServer(host, config, hashFile, state string, setup bool) (*server, error
 // new route is closed until it is added here.
 func public(p string) bool {
 	switch p {
-	case "/login", "/robots.txt", "/style.css", "/manifest.webmanifest":
+	case "/login", "/login.js", "/robots.txt", "/style.css", "/manifest.webmanifest":
 		return true
 	}
 	return path.Dir(p) == "/icons" && path.Clean(p) == p

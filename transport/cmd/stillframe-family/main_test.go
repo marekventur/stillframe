@@ -60,7 +60,7 @@ func (s *server) do(c call) *httptest.ResponseRecorder {
 func TestEverythingButTheLoginNeedsThePassword(t *testing.T) {
 	s := testServer(t, true)
 	for path, want := range map[string]int{
-		"/login": 200, "/style.css": 200, "/manifest.webmanifest": 200, "/icons/icon-192.png": 200, "/robots.txt": 200,
+		"/login": 200, "/login.js": 200, "/style.css": 200, "/manifest.webmanifest": 200, "/icons/icon-192.png": 200, "/robots.txt": 200,
 		"/": 303, "/app.js": 303, "/index.html": 303, "/einrichten": 303, "/heic-worker.js": 303, "/icons/../app.js": 303, "/icons": 303, "/nothing": 303,
 		"/api/status": 401, "/api/photos": 401, "/api/photos/1": 401, "/api/photos/1?klein": 401,
 	} {
@@ -183,7 +183,7 @@ func TestBadConfiguration(t *testing.T) {
 
 func TestDeletingNeedsTheSender(t *testing.T) {
 	s := testServer(t, false)
-	s.sent.set(5, "b")
+	s.sent.add(5, sentPhoto{By: "b"})
 	for _, c := range []call{
 		{path: "/api/photos/5"}, {path: "/api/photos/5", person: "a"}, {path: "/api/photos/6", person: "a"},
 		{path: "/api/photos/6"}, {path: "/api/photos/5", person: "nobody"},
@@ -197,8 +197,8 @@ func TestDeletingNeedsTheSender(t *testing.T) {
 	if got := s.do(call{method: "DELETE", path: "/api/photos/5", person: "b"}).Code; got != 502 {
 		t.Errorf("as the sender: %d, want 502", got)
 	}
-	again, err := loadSenders(s.sent.path)
-	if err != nil || again.of(5) != "b" {
+	again, err := loadSent(s.sent.path)
+	if err != nil || again.get(5).By != "b" {
 		t.Error("the sender was not kept", err)
 	}
 }

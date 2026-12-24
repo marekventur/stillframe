@@ -11,19 +11,22 @@
   <link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
   <link rel="stylesheet" href="/style.css">
+  <script src="/login.js" defer></script>
 </head>
 <body>
   <main class="login">
-    <img src="/icons/icon.svg" alt="" width="88" height="88">
+    <img src="/icons/icon.svg" alt="" width="64" height="64">
     <h1>Bilderrahmen</h1>
-    <!--message-->
+    <p>Hier schickt die Familie Fotos auf den Bilderrahmen.</p>
     <form method="post" action="/login">
       <input class="sr-only" type="text" name="username" value="familie" autocomplete="username" tabindex="-1" aria-hidden="true" readonly>
-      <label for="password">Passwort</label>
-      <input id="password" name="password" type="password" autocomplete="current-password" autocapitalize="off" spellcheck="false" maxlength="200" required autofocus>
-      <button type="submit" class="btn primary">Anmelden</button>
+      <label class="label" for="password">Familien-Passwort</label>
+      <input class="input" id="password" name="password" type="password" autocomplete="current-password" autocapitalize="off" spellcheck="false" maxlength="200" required autofocus>
+      <!--message-->
+      <label class="check" hidden><input type="checkbox" id="show">Passwort anzeigen</label>
+      <button type="submit" class="solid">Weiter</button>
     </form>
-    <p class="muted">Das ist nur einmal nötig. Danach bleibst du angemeldet.</p>
+    <p class="help">Das Passwort brauchst du auf diesem Gerät nur einmal.</p>
   </main>
 </body>
 </html>

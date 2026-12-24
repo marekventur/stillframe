@@ -45,28 +45,28 @@ async function show() {
   $('accessHelp').textContent = `Läuft für alle über die Verbindung von ${viewer.name}. Jemand muss beide Anfragen direkt am Bilderrahmen bestätigen, eine nach der anderen.`;
   $('view').disabled = $('manage').disabled = !viewer.paired;
   $('rows').replaceChildren(...people.map(({ id, name, paired }) => {
-    const row = element('section', 'row');
+    const row = element('section');
     row.append(element('h2', '', name));
     if (paired) {
-      const remove = element('button', 'link', 'Verbindung entfernen');
+      const remove = element('button', 'text', 'Verbindung entfernen');
       remove.type = 'button';
       remove.addEventListener('click', () => {
         if (confirm(`${name} trennen? Danach ist ein neuer Code nötig.`)) {
           run('Einen Moment …', `${name} ist getrennt.`, () => api(`pairings/${id}`, 'DELETE'));
         }
       });
-      row.append(element('p', 'ok', 'Verbunden'), remove);
+      row.append(element('p', 'help', 'Verbunden'), remove);
       return row;
     }
     const form = element('form');
-    const input = element('input', 'code');
+    const input = element('input', 'input');
     input.inputMode = 'numeric';
     input.autocomplete = 'off';
     input.placeholder = 'Code';
     input.required = true;
     input.value = lastCode;
     input.setAttribute('aria-label', `Code für ${name}`);
-    form.append(input, element('button', 'btn primary', 'Verbinden'));
+    form.append(input, element('button', 'solid', 'Verbinden'));
     form.addEventListener('submit', (event) => {
       event.preventDefault();
       const code = input.value.replace(/\D/g, '');

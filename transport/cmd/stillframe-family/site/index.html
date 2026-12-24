@@ -15,64 +15,98 @@
   <script src="/app.js" defer></script>
 </head>
 <body>
-  <header class="bar">
-    <h1>Bilderrahmen</h1>
-    <button type="button" class="who" id="who" hidden></button>
-  </header>
+  <svg class="sr-only" aria-hidden="true">
+    <symbol id="i-back" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></symbol>
+    <symbol id="i-next" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+    <symbol id="i-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+    <symbol id="i-save" viewBox="0 0 24 24"><path d="M12 4v11m-5-5 5 5 5-5M5 20h14"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M6 7l1 13h10l1-13M9 7V4h6v3"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7"/></symbol>
+  </svg>
 
   <input type="file" id="files" accept="image/*" multiple hidden>
 
-  <main id="gallery">
-    <p class="notice" id="notice" role="status" hidden></p>
+  <main id="names" hidden>
+    <button type="button" class="text" id="namesBack"><svg><use href="#i-back"/></svg>Zurück</button>
+    <h1 tabindex="-1">Wer bist du?</h1>
+    <p class="help">Dein Name steht auf dem Bilderrahmen bei deinen Fotos.</p>
+    <p class="error" id="namesError" role="alert" hidden></p>
+    <ul class="names" id="people"></ul>
+    <form method="post" action="/logout" id="logout"><button type="submit" class="text">Abmelden</button></form>
+  </main>
+
+  <main id="gallery" hidden>
+    <header class="top">
+      <h1 tabindex="-1">Bilderrahmen</h1>
+      <button type="button" class="text" id="who"><span></span><svg><use href="#i-down"/></svg></button>
+    </header>
+    <p class="message" id="message" role="status" hidden></p>
     <div class="tabs" id="tabs" role="group" aria-label="Welche Fotos?" hidden>
       <button type="button" data-filter="all" aria-pressed="true">Alle Fotos</button>
       <button type="button" data-filter="mine" aria-pressed="false">Von mir</button>
     </div>
-    <div class="grid" id="grid"></div>
+    <div id="posts"></div>
     <div class="empty" id="empty" role="status"></div>
   </main>
 
   <main id="draft" hidden>
-    <h2 id="draftTitle" tabindex="-1"></h2>
-    <div class="grid chosen" id="chosen"></div>
-    <button type="button" class="btn" id="addMore">Weitere Fotos hinzufügen</button>
-    <label class="field" for="caption"><span id="captionLabel">Bildunterschrift (freiwillig)</span>
-      <textarea id="caption" rows="2" maxlength="200" placeholder="Zum Beispiel: Viele Grüße aus dem Urlaub!"></textarea></label>
-    <label class="switch"><span><strong>Ganzes Foto zeigen</strong><small id="fitHelp"></small></span>
-      <input type="checkbox" role="switch" id="fit" aria-describedby="fitHelp" checked></label>
+    <button type="button" class="text" id="cancel">Abbrechen</button>
+    <h1 id="draftTitle" tabindex="-1" aria-live="polite"></h1>
+    <p id="draftText" role="status" hidden></p>
+    <div id="greeting">
+      <label class="label" for="caption" id="captionLabel"></label>
+      <p class="help" id="captionHelp"></p>
+      <textarea class="input" id="caption" rows="2" maxlength="200" placeholder="Viele Grüße aus dem Urlaub!" aria-describedby="captionHelp"></textarea>
+    </div>
+    <div class="frames" id="chosen"></div>
+    <div id="form">
+      <fieldset>
+        <legend class="label">So zeigt es der Bilderrahmen</legend>
+        <label class="check"><input type="radio" name="fit" value="true" checked>Ganzes Foto</label>
+        <label class="check"><input type="radio" name="fit" value="false"><span>Bildschirm füllen<small>Am Rand kann etwas fehlen.</small></span></label>
+      </fieldset>
+      <p class="sender">Absender: <strong id="sender"></strong><button type="button" class="text" id="changeSender">Ändern</button></p>
+    </div>
   </main>
 
-  <footer class="actions">
-    <p id="status" role="status" hidden></p>
-    <div class="buttons">
-      <button type="button" class="btn" id="cancel" hidden>Abbrechen</button>
-      <button type="button" class="btn primary" id="main">Fotos schicken</button>
-    </div>
+  <footer id="actions" hidden>
+    <p id="reason" role="status" hidden></p>
+    <button type="button" class="send" id="main"></button>
   </footer>
 
-  <dialog id="personDialog" aria-labelledby="personTitle">
-    <h2 id="personTitle">Wer bist du?</h2>
-    <p class="muted">Dein Name steht auf dem Bilderrahmen bei deinen Fotos.</p>
-    <div class="people" id="people"></div>
-    <form method="post" action="/logout" id="logout"><button type="submit" class="link">Abmelden</button></form>
-  </dialog>
-
-  <dialog id="photoDialog" class="photo" aria-labelledby="photoTitle">
-    <div class="stage"><img id="photo" alt="Foto auf dem Bilderrahmen"></div>
-    <h2 id="photoTitle"></h2>
-    <p id="photoStatus" class="muted" role="status"></p>
-    <div class="buttons">
-      <button type="button" class="btn danger" id="delete">Löschen</button>
-      <button type="button" class="btn" id="save">Speichern</button>
-      <button type="button" class="btn primary" id="close" autofocus>Schließen</button>
+  <dialog id="photoView" aria-label="Foto">
+    <div class="bar">
+      <button type="button" class="text" id="photoBack" autofocus><svg><use href="#i-back"/></svg>Zurück</button>
+      <button type="button" class="text" id="previous" aria-label="Voriges Foto"><svg><use href="#i-back"/></svg></button>
+      <button type="button" class="text" id="next" aria-label="Nächstes Foto"><svg><use href="#i-next"/></svg></button>
+    </div>
+    <div class="stage" id="stage"><img id="photo" alt=""></div>
+    <div class="about"><p id="photoBy"></p><p id="photoCaption"></p><p id="photoStatus" role="status"></p></div>
+    <div class="bar">
+      <button type="button" class="text" id="save"><svg><use href="#i-save"/></svg>Speichern</button>
+      <button type="button" class="text" id="delete"><svg><use href="#i-trash"/></svg>Löschen</button>
     </div>
   </dialog>
 
-  <dialog id="confirmDialog" aria-labelledby="confirmTitle">
+  <dialog id="ownCaption" class="question" aria-labelledby="ownTitle">
     <form method="dialog">
-      <h2 id="confirmTitle">Foto löschen?</h2>
-      <p>Es verschwindet vom Bilderrahmen und lässt sich nicht zurückholen.</p>
-      <div class="buttons"><button class="btn" value="no" autofocus>Behalten</button><button class="btn danger" value="yes">Löschen</button></div>
+      <img id="ownPhoto" alt="">
+      <label class="label" id="ownTitle" for="ownText">Text für dieses Foto</label>
+      <textarea class="input" id="ownText" rows="3" maxlength="200" autofocus></textarea>
+      <button class="solid" value="save">Übernehmen</button>
+      <button class="text" id="ownReset" value="reset">Wieder wie bei allen Fotos</button>
+      <button class="text" value="">Abbrechen</button>
+    </form>
+  </dialog>
+
+  <dialog id="question" class="question" aria-labelledby="questionTitle" aria-describedby="questionText">
+    <form method="dialog">
+      <h2 id="questionTitle"></h2>
+      <p id="questionText"></p>
+      <button class="solid" id="questionNo" value="no" autofocus></button>
+      <button class="solid" id="questionYes" value="yes"></button>
     </form>
   </dialog>
 </body>

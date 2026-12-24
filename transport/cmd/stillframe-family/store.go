@@ -73,15 +73,23 @@ func loadFamily(path string) (*family, error) {
 	return &f, nil
 }
 
-// senders remembers who sent which photo: the frame's own list does not say.
-type senders struct {
-	path string
-	mu   sync.Mutex
-	by   map[int64]string
+// sentPhoto is what this page knows about a photo it sent. The frame's own list
+// has neither the sender nor the caption.
+type sentPhoto struct {
+	By      string `json:"by"`
+	Caption string `json:"caption,omitempty"`
+	Width   int    `json:"width"`
+	Height  int    `json:"height"`
 }
 
-func loadSenders(path string) (*senders, error) {
-	s := &senders{path: path, by: map[int64]string{}}
+type sentPhotos struct {
+	path string
+	mu   sync.Mutex
+	all  map[int64]sentPhoto
+}
+
+func loadSent(path string) (*sentPhotos, error) {
+	s := &sentPhotos{path: path, all: map[int64]sentPhoto{}}
 	data, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return s, nil
@@ -89,24 +97,32 @@ func loadSenders(path string) (*senders, error) {
 	if err != nil {
 		return nil, err
 	}
-	return s, json.Unmarshal(data, &s.by)
+	return s, json.Unmarshal(data, &s.all)
 }
 
-func (s *senders) of(photo int64) string {
+// get returns an empty record for a photo that was not sent from here.
+func (s *sentPhotos) get(id int64) sentPhoto {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.by[photo]
+	return s.all[id]
 }
 
-func (s *senders) set(photo int64, person string) error {
+func (s *sentPhotos) add(id int64, p sentPhoto) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if person == "" {
-		delete(s.by, photo)
-	} else {
-		s.by[photo] = person
-	}
-	data, err := json.Marshal(s.by)
+	s.all[id] = p
+	return s.save()
+}
+
+func (s *sentPhotos) forget(id int64) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.all, id)
+	return s.save()
+}
+
+func (s *sentPhotos) save() error {
+	data, err := json.Marshal(s.all)
 	if err != nil {
 		return err
 	}

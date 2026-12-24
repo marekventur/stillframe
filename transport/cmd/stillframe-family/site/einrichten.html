@@ -9,17 +9,19 @@
   <script src="/einrichten.js" defer></script>
 </head>
 <body>
-  <header class="bar"><h1>Einrichten</h1><a href="/">Zur Seite</a></header>
+  
   <main class="setup">
+    <a class="text" href="/">Zur Seite</a>
+    <h1>Einrichten</h1>
     <p>Am Bilderrahmen auf „Freund hinzufügen“ tippen oder in der Frameo-App einen Code teilen. Probier für die zweite Person zuerst denselben Code noch einmal.</p>
     <p id="status" role="status" hidden></p>
     <div id="rows"></div>
-    <section class="row">
+    <section>
       <h2>Fotos ansehen und löschen</h2>
-      <p class="muted" id="accessHelp"></p>
-      <div class="buttons">
-        <button type="button" class="btn" id="view">1. Ansehen anfragen</button>
-        <button type="button" class="btn" id="manage">2. Löschen anfragen</button>
+      <p class="help" id="accessHelp"></p>
+      <div>
+        <button type="button" class="solid" id="view">1. Ansehen anfragen</button>
+        <button type="button" class="solid" id="manage">2. Löschen anfragen</button>
       </div>
     </section>
   </main>

@@ -24,9 +24,13 @@ type galleryPhoto struct {
 }
 
 type galleryListing struct {
-	CanView   bool           `json:"canView"`
-	CanManage bool           `json:"canManage"`
-	Photos    []galleryPhoto `json:"photos"`
+	CanView   bool `json:"canView"`
+	CanManage bool `json:"canManage"`
+	// The frame's screen in pixels, or zero if it does not say.
+	ScreenWidth  int32 `json:"screenWidth"`
+	ScreenHeight int32 `json:"screenHeight"`
+
+	Photos []galleryPhoto `json:"photos"`
 }
 
 // ListPhotos returns the frame's photo identifiers, dates, and current permissions.
@@ -41,7 +45,7 @@ func (c *Connection) ListPhotos() (string, error) {
 	}
 	listing := galleryListing{
 		CanView: frameo.Granted(info, frameo.PermissionView), CanManage: frameo.Granted(info, frameo.PermissionManage),
-		Photos: []galleryPhoto{},
+		Photos: []galleryPhoto{}, ScreenWidth: info.GetScreenWidth(), ScreenHeight: info.GetScreenHeight(),
 	}
 	if listing.CanView {
 		items, err := c.client.ListMedia(ctx)

@@ -44,7 +44,7 @@ type server struct {
 	people   map[string]*person
 	order    []*person
 	viewer   *person
-	sent     *senders
+	sent     *sentPhotos
 	uploads  chan struct{}
 	previews *previews
 }
@@ -118,7 +118,7 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/", http.StatusSeeOther)
 	case loginWrong:
 		log.Printf("login: wrong password from %s", address)
-		s.loginPage(w, http.StatusUnauthorized, "Das Passwort stimmt nicht. Bitte versuche es noch einmal.")
+		s.loginPage(w, http.StatusUnauthorized, "Das Passwort stimmt nicht. Achte auf Groß- und Kleinschreibung.")
 	case loginBlocked:
 		log.Printf("login: blocked %s, too many failures", address)
 		s.loginPage(w, http.StatusTooManyRequests, "Zu viele Versuche. Bitte warte 15 Minuten und versuche es noch einmal.")
@@ -230,14 +230,18 @@ func readUpload(r *http.Request) (path string, fields map[string]string, err err
 	}
 }
 
-func isFrameJPEG(path string) bool {
+// jpegSize returns zeros for anything but a JPEG small enough for the frame.
+func jpegSize(path string) (width, height int) {
 	file, err := os.Open(path)
 	if err != nil {
-		return false
+		return 0, 0
 	}
 	defer file.Close()
 	info, err := jpeg.DecodeConfig(file)
-	return err == nil && info.Width > 0 && info.Height > 0 && info.Width <= maxSide && info.Height <= maxSide
+	if err != nil || info.Width > maxSide || info.Height > maxSide {
+		return 0, 0
+	}
+	return info.Width, info.Height
 }
 
 // newPhotoID picks an id no other sender will: the Frameo app uses the time.
@@ -272,7 +276,8 @@ func (s *server) send(w http.ResponseWriter, r *http.Request) {
 	if err == nil && fields["photoDate"] != "" {
 		date, err = strconv.ParseInt(fields["photoDate"], 10, 64)
 	}
-	if err != nil || date < 0 || date > maxDate || utf8.RuneCountInString(fields["caption"]) > maxCaption || !isFrameJPEG(path) {
+	width, height := jpegSize(path)
+	if err != nil || date < 0 || date > maxDate || utf8.RuneCountInString(fields["caption"]) > maxCaption || width < 1 || height < 1 {
 		problem(w, http.StatusBadRequest, "Das Foto ist nicht richtig angekommen. Bitte versuche es noch einmal.")
 		return
 	}
@@ -281,18 +286,25 @@ func (s *server) send(w http.ResponseWriter, r *http.Request) {
 	}
 	defer p.release()
 	if err := p.connect(); err != nil {
-		frameProblem(w, p, err, "Der Bilderrahmen ist gerade nicht erreichbar. Bitte versuche es später noch einmal.")
+		frameProblem(w, p, err, "Der Bilderrahmen ist gerade nicht erreichbar.")
 		return
 	}
 	// Noted before sending: if only the confirmation gets lost, the photo is on
 	// the frame and its sender can still delete it.
 	id := newPhotoID()
-	if err := s.sent.set(id, p.ID); err != nil {
+	if err := s.sent.add(id, sentPhoto{By: p.ID, Caption: fields["caption"], Width: width, Height: height}); err != nil {
 		log.Printf("could not note who sent a photo: %v", err)
 	}
 	if err := p.conn.SendWithID(id, path, fields["caption"], fields["fit"] == "true", date); err != nil {
 		p.close()
-		frameProblem(w, p, err, "Der Bilderrahmen hat das Foto nicht bestätigt. Schau bitte in den Fotos nach, ob es angekommen ist, bevor du es noch einmal schickst.")
+		log.Printf("%s: photo %d: %v", p.ID, id, err)
+		// It may or may not have arrived. The page looks for the id in the
+		// frame's list before it bothers anybody.
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusBadGateway)
+		json.NewEncoder(w).Encode(map[string]string{
+			"error": "Bei einem Foto ist unklar, ob es angekommen ist.", "unconfirmed": strconv.FormatInt(id, 10),
+		})
 		return
 	}
 	respond(w, map[string]bool{"ok": true})
@@ -300,15 +312,17 @@ func (s *server) send(w http.ResponseWriter, r *http.Request) {
 
 // ---------- The frame's photos ----------
 
-const viewProblem = "Die Fotos auf dem Bilderrahmen können gerade nicht geladen werden. Bitte versuche es später noch einmal."
+const viewProblem = "Die Fotos lassen sich gerade nicht laden. Schicken kannst du vielleicht trotzdem."
 
 func (s *server) photos(w http.ResponseWriter, r *http.Request) {
 	type photo struct {
 		ID         int64  `json:"id,string"`
-		PhotoDate  int64  `json:"photoDate"`
 		UploadDate int64  `json:"uploadDate"`
 		By         string `json:"by"`
 		Mine       bool   `json:"mine"`
+		Caption    string `json:"caption"`
+		Width      int    `json:"width"`
+		Height     int    `json:"height"`
 	}
 	v := s.viewer
 	if !v.paired() {
@@ -330,13 +344,18 @@ func (s *server) photos(w http.ResponseWriter, r *http.Request) {
 		if !p.Visible { // Hidden on the frame, so somebody put it away.
 			continue
 		}
-		entry := photo{ID: p.ID, PhotoDate: p.PhotoDate, UploadDate: p.UploadDate}
-		if by := s.people[s.sent.of(p.ID)]; by != nil {
+		entry := photo{ID: p.ID, UploadDate: p.UploadDate}
+		sent := s.sent.get(p.ID)
+		if by := s.people[sent.By]; by != nil {
 			entry.By, entry.Mine = by.Name, by == me
+			entry.Caption, entry.Width, entry.Height = sent.Caption, sent.Width, sent.Height
 		}
 		photos = append(photos, entry)
 	}
-	respond(w, map[string]any{"canView": l.CanView, "canDelete": l.CanManage, "photos": photos})
+	respond(w, map[string]any{
+		"canView": l.CanView, "canDelete": l.CanManage, "photos": photos,
+		"screen": [2]int{l.ScreenWidth, l.ScreenHeight},
+	})
 }
 
 func photoID(w http.ResponseWriter, r *http.Request) (int64, bool) {
@@ -419,7 +438,7 @@ func (s *server) deletePhoto(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	me := s.current(r)
-	if me == nil || s.sent.of(id) != me.ID {
+	if me == nil || s.sent.get(id).By != me.ID {
 		problem(w, http.StatusForbidden, "Du kannst nur Fotos löschen, die du selbst geschickt hast.")
 		return
 	}
@@ -439,7 +458,7 @@ func (s *server) deletePhoto(w http.ResponseWriter, r *http.Request) {
 	}
 	log.Printf("%s deleted photo %d", me.ID, id)
 	s.previews.drop(id)
-	if err := s.sent.set(id, ""); err != nil {
+	if err := s.sent.forget(id); err != nil {
 		log.Printf("could not forget a deleted photo: %v", err)
 	}
 	respond(w, map[string]bool{"ok": true})

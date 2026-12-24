@@ -85,8 +85,9 @@ func (p *person) connect() error {
 }
 
 type listing struct {
-	CanView, CanManage bool
-	Photos             []struct {
+	CanView, CanManage        bool
+	ScreenWidth, ScreenHeight int
+	Photos                    []struct {
 		ID, PhotoDate, UploadDate int64
 		Visible                   bool
 	}
