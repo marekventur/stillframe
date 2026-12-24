@@ -290,7 +290,7 @@ func (f *Frame) handle(rw MessageRW, msg []byte) error {
 		f.mu.Lock()
 		items := append([]*pb.MediaMetaData(nil), f.Library...)
 		f.mu.Unlock()
-		return send(rw, 32, &pb.AllMediaMetaData{MediaMetaDataItems: items})
+		return f.sendInner(rw, 32, &pb.AllMediaMetaData{MediaMetaDataItems: items})
 	}
 	if f.PermissionType != 0 && msgType == f.PermissionType {
 		var req pb.RequestPermission

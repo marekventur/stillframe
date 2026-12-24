@@ -13,6 +13,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"strconv"
 	"sync/atomic"
 	"time"
 
@@ -65,15 +66,23 @@ func (w wire) Recv() ([]byte, error) {
 // seed puts the JPEGs in $FAKE_SEED on the frame, as photos from other senders
 // that arrived over the past months.
 func seed(frame *frameotest.Frame) {
+	every := 9 * 24 // Hours between two photos.
+	if os.Getenv("FAKE_SEED_TIMES") != "" {
+		every = 21
+	}
 	paths, _ := filepath.Glob(filepath.Join(os.Getenv("FAKE_SEED"), "*.jpg"))
 	frame.Servable = map[int64]frameotest.Servable{}
+	times, _ := strconv.Atoi(os.Getenv("FAKE_SEED_TIMES")) // To try thousands of photos.
+	for all := paths; times > 1; times-- {
+		paths = append(paths, all...)
+	}
 	for i, path := range paths {
 		data, err := os.ReadFile(path)
 		if err != nil {
 			log.Fatal(err)
 		}
-		id := int64(1000 + i)
-		at := time.Now().AddDate(0, 0, -20-9*i).UnixMilli()
+		id := int64(1000+i) * int64(1-2*(i%2)) // Real ids are often negative.
+		at := time.Now().Add(-time.Duration(20*24+i*every) * time.Hour).UnixMilli()
 		frame.Library = append(frame.Library, &pb.MediaMetaData{MediaId: id, CaptureDate: at, ReceiveDate: at, IsVisible: true})
 		frame.Servable[id] = frameotest.Servable{Data: data, Extension: "jpg", CaptureDate: at}
 	}

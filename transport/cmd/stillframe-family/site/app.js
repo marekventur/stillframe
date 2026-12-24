@@ -8,7 +8,8 @@ const sameSending = 10 * 60_000;
 const state = {
   people: [], person: '',
   view: '', back: 'gallery', // The view on screen, and the one behind the names.
-  gallery: null, filter: 'all', request: null, shown: [],
+  gallery: null, filter: 'all', year: '', request: null,
+  shown: [], waiting: [], // The photos in order, and the groups not on the page yet.
   chosen: [], busy: '', open: null,
 };
 
@@ -191,6 +192,7 @@ async function choosePerson(person) {
   }
   state.person = person.id;
   state.filter = 'all';
+  state.year = '';
   if (first) show('gallery');
   else goBack();
   loadGallery();
@@ -255,7 +257,7 @@ function groupPhotos(photos) {
       ? last.uploadDate - photo.uploadDate < sameSending
       : month(last.uploadDate) === month(photo.uploadDate));
     if (together) group.photos.push(photo);
-    else groups.push({ by: photo.by, photos: [photo] });
+    else groups.push({ by: photo.by, photos: [photo], parts: [] });
   }
   for (const group of groups) if (group.by) group.photos.reverse(); // In the order they were sent.
   return groups;
@@ -289,6 +291,19 @@ function rows(photos) {
   return result;
 }
 
+// Loads a photo when it comes near the screen, and gives up on it when it is
+// scrolled past before it arrived: the frame delivers them one at a time.
+const nearby = new IntersectionObserver((entries) => {
+  for (const { target, isIntersecting } of entries) {
+    const image = target.firstElementChild;
+    if (isIntersecting) {
+      image.classList.remove('failed');
+      if (!image.src) image.src = image.dataset.src;
+    } else if (image.complete && image.naturalWidth) nearby.unobserve(target);
+    else image.removeAttribute('src');
+  }
+}, { rootMargin: '400px 0px' });
+
 function photoButton(photo) {
   const node = button('photo', '', () => openPhoto(photo));
   node.setAttribute('aria-label', [photo.by && from(photo), day(photo.uploadDate), photo.caption, 'Foto ansehen'].filter(Boolean).join(', '));
@@ -296,52 +311,92 @@ function photoButton(photo) {
   node.classList.toggle('tall', ratio(photo) < 1);
   const image = element('img');
   image.alt = '';
-  image.loading = 'lazy';
   image.addEventListener('error', () => image.classList.add('failed'));
-  image.src = `/api/photos/${photo.id}?klein`;
+  image.dataset.src = `/api/photos/${photo.id}?klein`;
   node.append(image);
+  nearby.observe(node);
   return node;
 }
 
-function showGallery() {
+const yearOf = (photo) => String(new Date(photo.uploadDate).getFullYear());
+
+function showGallery(keepPlace = false) {
   const { canView, photos } = state.gallery;
   const mine = photos.filter((photo) => photo.mine);
   if (!mine.length) state.filter = 'all';
-  $('tabs').hidden = !mine.length || mine.length === photos.length;
-  for (const tab of $('tabs').children) tab.setAttribute('aria-pressed', String(tab.dataset.filter === state.filter));
+  const years = [...new Set(photos.map(yearOf))].sort().reverse();
+  if (!years.includes(state.year)) state.year = '';
+  const filters = mine.length > 0 && mine.length < photos.length;
+  $('tabs').hidden = !filters && years.length < 2;
+  for (const tab of $('tabs').querySelectorAll('button')) {
+    tab.hidden = !filters && tab.dataset.filter === 'mine';
+    tab.setAttribute('aria-pressed', String(tab.dataset.filter === state.filter));
+  }
+  $('yearLabel').hidden = years.length < 2;
+  $('year').replaceChildren(new Option('Alle Jahre', ''), ...years.map((year) => new Option(year, year)));
+  $('year').value = state.year;
 
-  const groups = groupPhotos(state.filter === 'mine' ? mine : photos);
-  state.shown = [];
-  $('posts').replaceChildren(...groups.map((group) => {
-    const post = element('section', 'post');
-    const heading = element('header');
-    if (!group.by) {
-      state.shown.push(...group.photos);
-      heading.append(element('h2', '', month(group.photos[0].uploadDate)));
-      const grid = element('div', 'month');
-      grid.append(...group.photos.map(photoButton));
-      post.append(heading, grid);
-      return post;
-    }
-    heading.append(element('h2', '', from(group.photos[0])), element('span', '', day(group.photos[0].uploadDate)));
-    post.append(heading);
-    for (const run of byCaption(group.photos)) {
-      const part = element('div', 'part');
-      for (const photosInRow of rows(run)) {
-        state.shown.push(...photosInRow);
-        const row = element('div', photosInRow.length === 1 ? 'row single' : 'row');
-        row.append(...photosInRow.map(photoButton));
-        part.append(row);
-      }
-      if (run[0].caption) part.append(element('p', '', run[0].caption));
-      post.append(part);
-    }
-    return post;
-  }));
-  $('empty').textContent = groups.length ? ''
+  const chosen = (state.filter === 'mine' ? mine : photos).filter((photo) => !state.year || yearOf(photo) === state.year);
+  const groups = groupPhotos(chosen);
+  for (const { by, photos: all, parts } of groups) {
+    if (by) parts.push(...byCaption(all).map((run) => ({ rows: rows(run), caption: run[0].caption })));
+  }
+  state.shown = groups.flatMap(({ by, photos: all, parts }) => (by ? parts.flatMap((part) => part.rows.flat()) : all));
+  state.waiting = groups;
+  const before = keepPlace ? $('posts').children.length : 0;
+  nearby.disconnect();
+  $('posts').replaceChildren();
+  do addPosts(); while (state.waiting.length && $('posts').children.length < before);
+  $('empty').textContent = chosen.length ? ''
     : canView ? 'Noch ist kein Foto auf dem Bilderrahmen. Schick das erste!'
       : 'Die Fotos auf dem Bilderrahmen sind noch nicht freigegeben. Schicken kannst du trotzdem.';
 }
+
+function postOf({ by, photos, parts }) {
+  const post = element('section', 'post');
+  const heading = element('header');
+  if (!by) {
+    heading.append(element('h2', '', month(photos[0].uploadDate)));
+    const grid = element('div', 'month');
+    grid.append(...photos.map(photoButton));
+    post.append(heading, grid);
+    return post;
+  }
+  heading.append(element('h2', '', from(photos[0])), element('span', '', day(photos[0].uploadDate)));
+  post.append(heading);
+  for (const part of parts) {
+    const node = element('div', 'part');
+    for (const photosInRow of part.rows) {
+      const row = element('div', photosInRow.length === 1 ? 'row single' : 'row');
+      row.append(...photosInRow.map(photoButton));
+      node.append(row);
+    }
+    if (part.caption) node.append(element('p', '', part.caption));
+    post.append(node);
+  }
+  return post;
+}
+
+// There can be thousands of photos, so they go on the page while scrolling.
+function addPosts() {
+  let added = 0;
+  while (state.waiting.length && added < 60) {
+    const group = state.waiting.shift();
+    added += group.photos.length;
+    $('posts').append(postOf(group));
+  }
+  moreNeeded.unobserve($('more')); // Observing again reports it if it is still near.
+  if (state.waiting.length) moreNeeded.observe($('more'));
+}
+const moreNeeded = new IntersectionObserver(([{ isIntersecting }]) => {
+  if (isIntersecting) addPosts();
+}, { rootMargin: '1500px 0px' });
+
+$('year').addEventListener('change', () => {
+  state.year = $('year').value;
+  announce();
+  showGallery();
+});
 
 $('tabs').addEventListener('click', ({ target }) => {
   if (!target.dataset.filter) return;
@@ -465,7 +520,7 @@ $('delete').addEventListener('click', async () => {
   if (failed) return;
   if (state.gallery) {
     state.gallery.photos = state.gallery.photos.filter(({ id }) => id !== photo.id);
-    showGallery();
+    showGallery(true);
   }
   goBack();
   announce('Foto gelöscht.');

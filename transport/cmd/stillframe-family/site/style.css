@@ -81,6 +81,11 @@ footer p { margin-bottom: 10px; }
 .top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; column-gap: 16px; margin-bottom: 6px; }
 .message { display: flex; gap: 8px; margin: 4px 0 8px; font-weight: 600; }
 .tabs { display: flex; gap: 24px; margin-bottom: 14px; }
+.year { position: relative; display: flex; align-items: center; margin-left: auto; }
+.year select {
+  appearance: none; min-height: 48px; padding: 0 28px 3px 8px; border: 0; background: none; color: var(--ink); font: inherit; cursor: pointer;
+}
+.year svg { position: absolute; right: 0; pointer-events: none; }
 .tabs button { min-height: 48px; color: var(--muted); border-bottom: 3px solid transparent; }
 .tabs button[aria-pressed="true"] { color: var(--ink); font-weight: 700; border-color: var(--ink); }
 .post { margin-bottom: 36px; }
@@ -101,7 +106,8 @@ footer p { margin-bottom: 10px; }
 .waiting { aspect-ratio: 1.5; margin-bottom: 36px; border-radius: 3px; background: var(--field); }
 .empty { color: var(--muted); }
 .empty:empty { display: none; }
-#posts + .empty { padding-top: 4px; }
+#more { min-height: 1px; }
+#more + .empty { padding-top: 4px; }
 .empty .text { display: flex; color: var(--ink); }
 
 /* Draft: each photo in a small frame shaped like the real one */

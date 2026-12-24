@@ -24,6 +24,10 @@ keep it private, and never use a copy of it in two places at once. The server
 listens on 127.0.0.1 only and needs a reverse proxy with HTTPS that sets
 `X-Forwarded-For` itself.
 
+`-socket PATH` listens on a unix socket instead of a port. To pair somebody without
+the web page, run the same command as the same user with `-pair ID` and type the
+friend code; the running server picks it up.
+
 `-setup` adds the page `/einrichten`, where people are paired. Only start with it
 while the site cannot be reached by strangers, or block `/einrichten`,
 `/api/pairings/*` and `/api/access` in the proxy.

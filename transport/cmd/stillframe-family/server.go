@@ -47,6 +47,9 @@ type server struct {
 	sent     *sentPhotos
 	uploads  chan struct{}
 	previews *previews
+	// Small photos wait here, so that only one at a time queues for the frame
+	// and sending, listing and large photos are not stuck behind a gallery.
+	previewLane chan struct{}
 }
 
 func respond(w http.ResponseWriter, value any) {
@@ -381,6 +384,14 @@ func (s *server) photo(w http.ResponseWriter, r *http.Request) {
 		data = s.previews.get(id)
 	}
 	if data == nil {
+		if preview {
+			select {
+			case s.previewLane <- struct{}{}:
+				defer func() { <-s.previewLane }()
+			case <-r.Context().Done():
+				return
+			}
+		}
 		var err error
 		if data, err = s.fetch(r, id, preview); err != nil {
 			frameProblem(w, s.viewer, err, "Dieses Foto kann gerade nicht geladen werden.")
@@ -492,7 +503,7 @@ func (s *server) pair(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p.close()
-	if err := mobile.Pair(p.path, input.Code, frameLabel, p.Name); err != nil {
+	if err := p.pair(input.Code); err != nil {
 		frameProblem(w, p, err, "Das Verbinden hat nicht geklappt. Ist der Code richtig und noch gültig? ("+err.Error()+")")
 		return
 	}
@@ -510,7 +521,7 @@ func (s *server) unpair(w http.ResponseWriter, r *http.Request) {
 	}
 	defer p.release()
 	p.close()
-	if err := mobile.Forget(p.path, frameLabel); err != nil {
+	if err := mobile.Forget(p.path, p.label()); err != nil {
 		frameProblem(w, p, err, "Die Verbindung konnte nicht entfernt werden.")
 		return
 	}

@@ -14,8 +14,9 @@ const (
 	idleTime = 30 * time.Second
 	// Downloads are held in memory, and a frame can also hold long videos.
 	maxDownload = 32 << 20
-	// Each person is paired with the one frame, under this local label.
-	frameLabel = "frame"
+	// The local label for the frame in a new pairing. A file that was made by
+	// another Stillframe may use a different one.
+	newLabel = "frame"
 )
 
 // person is one family member with their own pairing, so that the frame knows
@@ -31,9 +32,20 @@ type person struct {
 	idle   *time.Timer
 }
 
-func (p *person) paired() bool {
-	frames, err := mobile.Frames(p.path)
-	return err == nil && frames != "[]"
+// label is the frame's name in this person's pairing file, or empty without one.
+func (p *person) label() string {
+	var names []string
+	data, err := mobile.Frames(p.path)
+	if err != nil || json.Unmarshal([]byte(data), &names) != nil || len(names) == 0 {
+		return ""
+	}
+	return names[0]
+}
+
+func (p *person) paired() bool { return p.label() != "" }
+
+func (p *person) pair(code string) error {
+	return mobile.Pair(p.path, code, newLabel, p.Name)
 }
 
 func (p *person) acquire(ctx context.Context) bool {
@@ -76,7 +88,7 @@ func (p *person) connect() error {
 	if p.conn != nil {
 		return nil
 	}
-	conn, err := mobile.Connect(p.path, frameLabel)
+	conn, err := mobile.Connect(p.path, p.label())
 	if err == nil {
 		conn.MaxPhotoBytes = maxDownload
 		p.conn = conn

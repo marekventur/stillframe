@@ -46,8 +46,10 @@
     <div class="tabs" id="tabs" role="group" aria-label="Welche Fotos?" hidden>
       <button type="button" data-filter="all" aria-pressed="true">Alle Fotos</button>
       <button type="button" data-filter="mine" aria-pressed="false">Von mir</button>
+      <label class="year" id="yearLabel" hidden><span class="sr-only">Jahr</span><select id="year"></select><svg aria-hidden="true"><use href="#i-down"/></svg></label>
     </div>
     <div id="posts"></div>
+    <div id="more"></div>
     <div class="empty" id="empty" role="status"></div>
   </main>
 

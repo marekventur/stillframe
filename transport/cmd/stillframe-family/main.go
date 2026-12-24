@@ -12,6 +12,7 @@ import (
 	"embed"
 	"flag"
 	"fmt"
+	"io"
 	"io/fs"
 	"log"
 	"net"
@@ -29,6 +30,8 @@ var assets embed.FS
 
 func main() {
 	port := flag.Int("port", 8790, "HTTP port on 127.0.0.1")
+	socket := flag.String("socket", "", "listen on this unix socket instead of a port")
+	pair := flag.String("pair", "", "pair this person, with the friend code read from standard input, and exit")
 	host := flag.String("host", "", "the site's public host name")
 	config := flag.String("family", "", "JSON file with the people")
 	hashFile := flag.String("password-hash", "", "file with the hash of the shared password")
@@ -53,15 +56,54 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	listener, err := net.Listen("tcp4", net.JoinHostPort("127.0.0.1", strconv.Itoa(*port)))
+	if *pair != "" {
+		if err := s.pairFromInput(*pair, os.Stdin); err != nil {
+			log.Fatal(err)
+		}
+		fmt.Println("paired", *pair)
+		return
+	}
+	listener, err := listen(*socket, *port)
 	if err != nil {
 		log.Fatal(err)
 	}
-	log.Printf("Serving %s on %s, setup page: %v", *host, listener.Addr(), *setup)
+	log.Printf("serving %s on %s, setup page: %v", *host, listener.Addr(), *setup)
 	log.Fatal((&http.Server{
 		Handler: s.handler(), ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout: 2 * time.Minute, IdleTimeout: time.Minute, MaxHeaderBytes: 16 << 10,
 	}).Serve(listener))
+}
+
+func listen(socket string, port int) (net.Listener, error) {
+	if socket == "" {
+		return net.Listen("tcp4", net.JoinHostPort("127.0.0.1", strconv.Itoa(port)))
+	}
+	if err := os.Remove(socket); err != nil && !os.IsNotExist(err) {
+		return nil, err
+	}
+	listener, err := net.Listen("unix", socket)
+	if err != nil {
+		return nil, err
+	}
+	// Any local user may connect, as with a port; the login is the lock.
+	return listener, os.Chmod(socket, 0o666)
+}
+
+// pairFromInput works while the server is running: it notices the new file.
+func (s *server) pairFromInput(id string, input io.Reader) error {
+	p := s.people[id]
+	if p == nil {
+		return fmt.Errorf("there is no person with the id %q", id)
+	}
+	if p.paired() {
+		return fmt.Errorf("%s is already paired", id)
+	}
+	line, _ := bufio.NewReader(input).ReadString('\n')
+	code := strings.NewReplacer(" ", "", "-", "", "\n", "", "\r", "").Replace(line)
+	if !friendCode.MatchString(code) {
+		return fmt.Errorf("that is not a friend code")
+	}
+	return p.pair(code)
 }
 
 func newServer(host, config, hashFile, state string, setup bool) (*server, error) {
@@ -94,7 +136,7 @@ func newServer(host, config, hashFile, state string, setup bool) (*server, error
 	}
 	s := &server{
 		host: host, auth: a, sent: sent, setup: setup, people: map[string]*person{},
-		uploads: make(chan struct{}, 4), previews: newPreviews(24 << 20),
+		uploads: make(chan struct{}, 4), previews: newPreviews(64 << 20), previewLane: make(chan struct{}, 1),
 	}
 	for _, m := range f.People {
 		p := &person{member: m, path: filepath.Join(pairings, m.ID+".json"), gate: make(chan struct{}, 1)}

@@ -4,6 +4,7 @@ package main
 
 import (
 	"fmt"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -12,6 +13,9 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/borje/unframeo/internal/config"
+	"github.com/borje/unframeo/internal/sdg"
 )
 
 const testPassword = "ein gutes passwort"
@@ -241,5 +245,43 @@ func TestPreviewsStayWithinTheirLimit(t *testing.T) {
 	p.put(100, make([]byte, 11))
 	if p.size != 70 || len(p.data) != 7 || len(p.order) != 7 || p.get(0) != nil || p.get(18) == nil {
 		t.Errorf("size %d, %d photos, order %v", p.size, len(p.data), p.order)
+	}
+}
+
+func TestPairingFromAnotherStillframe(t *testing.T) {
+	s := testServer(t, false)
+	if err := s.pairFromInput("nobody", strings.NewReader("1234567\n")); err == nil {
+		t.Error("paired somebody who does not exist")
+	}
+	if err := s.pairFromInput("b", strings.NewReader("code\n")); err == nil || s.people["b"].paired() {
+		t.Error("accepted a bad code")
+	}
+	cfg, _, err := config.Create(s.viewer.path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.viewer.paired() {
+		t.Error("paired without a frame")
+	}
+	if _, err := cfg.AddFrame("Another name", sdg.PeerID{1}); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.viewer.label(); got != "Another name" {
+		t.Errorf("label %q", got)
+	}
+	if err := s.pairFromInput("a", strings.NewReader("1234567\n")); err == nil {
+		t.Error("paired somebody twice")
+	}
+}
+
+func TestUnixSocket(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "app.sock")
+	for range 2 { // The second time, the old socket file is in the way.
+		l, err := listen(path, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		l.(*net.UnixListener).SetUnlinkOnClose(false)
+		l.Close()
 	}
 }
