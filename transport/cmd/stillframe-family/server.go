@@ -20,6 +20,7 @@ import (
 	"strconv"
 	"strings"
 	"sync/atomic"
+	"time"
 	"unicode/utf8"
 
 	"github.com/borje/unframeo/mobile"
@@ -422,6 +423,13 @@ func (s *server) photo(w http.ResponseWriter, r *http.Request) {
 	data := []byte(nil)
 	if preview {
 		data = s.previews.get(id)
+	} else if file := s.fromArchive(id); file != nil {
+		defer file.Close()
+		start := make([]byte, 512)
+		n, _ := io.ReadFull(file, start)
+		w.Header().Set("Content-Type", imageType(start[:n]))
+		http.ServeContent(w, r, "", time.Time{}, file) // Not through memory.
+		return
 	}
 	if data == nil {
 		if preview {
@@ -433,7 +441,10 @@ func (s *server) photo(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		var err error
-		if data = s.fromArchive(id, preview); data != nil {
+		if preview {
+			data = s.archivedPreview(id)
+		}
+		if data != nil {
 			// No need to ask the frame, which is slow and may be off.
 		} else if data, err = s.fetch(r, id, preview); err != nil {
 			frameProblem(w, s.viewer, err, "Dieses Foto kann gerade nicht geladen werden.")
@@ -446,31 +457,48 @@ func (s *server) photo(w http.ResponseWriter, r *http.Request) {
 			s.previews.put(id, data)
 		}
 	}
-	// Anyone paired with the frame can put a file there. Only show images.
-	kind := http.DetectContentType(data)
-	if !strings.HasPrefix(kind, "image/") {
-		kind = "application/octet-stream"
-	}
-	w.Header().Set("Content-Type", kind)
+	w.Header().Set("Content-Type", imageType(data))
 	if preview {
 		w.Header().Set("Cache-Control", "private, max-age=604800, immutable")
 	}
 	w.Write(data)
 }
 
+// imageType: anyone paired with the frame can put a file there. Only show images.
+func imageType(data []byte) string {
+	if kind := http.DetectContentType(data); strings.HasPrefix(kind, "image/") {
+		return kind
+	}
+	return "application/octet-stream"
+}
+
 // fromArchive returns nil when the frame has to be asked.
-func (s *server) fromArchive(id int64, preview bool) []byte {
+func (s *server) fromArchive(id int64) *os.File {
 	if s.archive == nil {
 		return nil
 	}
-	data, err := s.archive.photo(id)
-	if err == nil && preview {
-		data, err = shrink(data)
-	}
+	file, err := s.archive.photo(id)
 	if err != nil {
 		if !errors.Is(err, os.ErrNotExist) {
 			log.Printf("archive: photo %d: %v", id, err)
 		}
+		return nil
+	}
+	return file
+}
+
+func (s *server) archivedPreview(id int64) []byte {
+	file := s.fromArchive(id)
+	if file == nil {
+		return nil
+	}
+	defer file.Close()
+	data, err := io.ReadAll(file)
+	if err == nil {
+		data, err = shrink(data)
+	}
+	if err != nil {
+		log.Printf("archive: preview of %d: %v", id, err)
 		return nil
 	}
 	return data

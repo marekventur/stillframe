@@ -98,8 +98,8 @@ func (a *archive) listing() []mobile.ArchiveItem {
 	return items
 }
 
-// photo returns the file of a photo that is on the list.
-func (a *archive) photo(id int64) ([]byte, error) {
+// photo opens the file of a photo that is on the list.
+func (a *archive) photo(id int64) (*os.File, error) {
 	a.mu.Lock()
 	listed := slices.ContainsFunc(a.known, func(item mobile.ArchiveItem) bool { return item.ID == id && item.Type == "picture" })
 	a.mu.Unlock()
@@ -114,7 +114,7 @@ func (a *archive) photo(id int64) ([]byte, error) {
 	if err := json.Unmarshal(data, &entry); err != nil {
 		return nil, err
 	}
-	return os.ReadFile(filepath.Join(a.dir, filepath.Base(entry.File)))
+	return os.Open(filepath.Join(a.dir, filepath.Base(entry.File)))
 }
 
 // captions of photos that were not sent from here. The frame's list has none, so
