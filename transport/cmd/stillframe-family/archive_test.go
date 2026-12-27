@@ -3,14 +3,21 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"image"
+	"image/color"
+	"image/jpeg"
+	"image/png"
 	"os"
 	"path/filepath"
 	"testing"
 	"time"
 
+	"github.com/borje/unframeo/internal/config"
+	"github.com/borje/unframeo/internal/sdg"
 	"github.com/borje/unframeo/mobile"
 )
 
@@ -115,5 +122,105 @@ func TestQuiet(t *testing.T) {
 	s.do(call{method: "GET", path: "/api/status"})
 	if left := s.busyFor(); left < quietFor-time.Minute || left > quietFor {
 		t.Errorf("busy for %v after somebody used the page", left)
+	}
+}
+
+func TestGalleryFromTheArchiveWhileTheFrameIsOff(t *testing.T) {
+	s := testServer(t, false)
+	// Paired, but with a frame id that is none: fails before it uses the network.
+	cfg, _, err := config.Create(s.viewer.path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := sdg.PeerID{1}
+	if _, err := cfg.AddFrame("frame", id); err != nil {
+		t.Fatal(err)
+	}
+	pairing, _ := os.ReadFile(s.viewer.path)
+	os.WriteFile(s.viewer.path, bytes.Replace(pairing, []byte(id.String()), []byte("none"), 1), 0o600)
+	if !s.viewer.paired() {
+		t.Fatal("the test pairing is not valid")
+	}
+	if got := s.do(call{method: "GET", path: "/api/photos"}); got.Code != 502 {
+		t.Fatalf("without an archive: %d", got.Code)
+	}
+
+	photo := image.NewGray(image.Rect(0, 0, 1200, 600))
+	var file bytes.Buffer
+	jpeg.Encode(&file, photo, nil)
+	a, err := s.newArchive(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.archive = a
+	items := []mobile.ArchiveItem{
+		{ID: 1, Type: "picture", Visible: true, Received: 10}, {ID: 2, Type: "picture", Visible: false},
+		{ID: 3, Type: "video", Visible: true}, {ID: 4, Type: "picture", Visible: true},
+	}
+	a.pause, a.quiet, a.free = 0, func() {}, func(string) uint64 { return minFreeDisk }
+	a.list = func() ([]mobile.ArchiveItem, error) { return items, nil }
+	a.fetch = func(id int64, _ string) (*mobile.Original, error) {
+		if id == 4 {
+			return nil, errors.New("not copied yet")
+		}
+		return &mobile.Original{Data: file.Bytes(), Extension: "jpg", Caption: "Hallo"}, nil
+	}
+	if err := a.round(); err != nil {
+		t.Fatal(err)
+	}
+	ids := func() (out []string) {
+		t.Helper()
+		var g struct {
+			Offline, CanDelete bool
+			Photos             []struct{ ID, Caption string }
+		}
+		got := s.do(call{method: "GET", path: "/api/photos"})
+		if err := json.Unmarshal(got.Body.Bytes(), &g); err != nil || got.Code != 200 || !g.Offline || g.CanDelete {
+			t.Fatalf("%d %s", got.Code, got.Body)
+		}
+		for _, p := range g.Photos {
+			out = append(out, p.ID+p.Caption)
+		}
+		return out
+	}
+	if got := ids(); len(got) != 1 || got[0] != "1Hallo" {
+		t.Errorf("shown: %v", got)
+	}
+	small := s.do(call{method: "GET", path: "/api/photos/1?klein"})
+	if c, err := jpeg.DecodeConfig(small.Body); err != nil || c.Width != 570 || c.Height != 285 {
+		t.Errorf("preview: %+v %v", c, err)
+	}
+	if big := s.do(call{method: "GET", path: "/api/photos/1"}); !bytes.Equal(big.Body.Bytes(), file.Bytes()) {
+		t.Error("the large photo is not the original")
+	}
+	if got := s.do(call{method: "GET", path: "/api/photos/1", loggedOut: true}).Code; got == 200 {
+		t.Error("strangers can see the archive")
+	}
+
+	// Deleted here: gone from the page, also after a round with an older list
+	// and after a restart, but not from the archive.
+	s.previews.drop(1)
+	if err := a.deleted(1); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.round(); err != nil {
+		t.Fatal(err)
+	}
+	if again, err := s.newArchive(a.dir); err != nil || len(again.listing()) != 1 || again.listing()[0].ID != 2 {
+		t.Error("after a restart:", err)
+	}
+	if got := s.do(call{method: "GET", path: "/api/photos/1"}).Code; got != 502 {
+		t.Errorf("a deleted photo: %d", got)
+	}
+	if _, err := os.Stat(filepath.Join(a.dir, "1.jpg")); err != nil {
+		t.Error(err)
+	}
+}
+
+func TestShrinkRefusesHugeImages(t *testing.T) {
+	var file bytes.Buffer
+	png.Encode(&file, image.NewPaletted(image.Rect(0, 0, 6000, 5000), color.Palette{color.Black}))
+	if _, err := shrink(file.Bytes()); err == nil {
+		t.Error("decoded 30 million pixels")
 	}
 }

@@ -99,10 +99,12 @@ func (p *person) connect() error {
 type listing struct {
 	CanView, CanManage        bool
 	ScreenWidth, ScreenHeight int
-	Photos                    []struct {
-		ID, PhotoDate, UploadDate int64
-		Visible                   bool
-	}
+	Photos                    []listedPhoto
+}
+
+type listedPhoto struct {
+	ID, PhotoDate, UploadDate int64
+	Visible                   bool
 }
 
 // list asks the frame for its photos. A connection that went stale while idle

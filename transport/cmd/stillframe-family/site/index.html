@@ -43,6 +43,10 @@
       <button type="button" class="text" id="who"><span></span><svg><use href="#i-down"/></svg></button>
     </header>
     <p class="message" id="message" role="status" hidden></p>
+    <div class="offline" id="offline" role="status" hidden>
+      <p>Der Bilderrahmen ist nicht erreichbar, die folgenden Bilder könnten veraltet sein.</p>
+      <button type="button" class="text" id="retry">Noch einmal versuchen</button>
+    </div>
     <div class="tabs" id="tabs" role="group" aria-label="Welche Fotos?" hidden>
       <button type="button" data-filter="all" aria-pressed="true">Alle Fotos</button>
       <button type="button" data-filter="mine" aria-pressed="false">Von mir</button>

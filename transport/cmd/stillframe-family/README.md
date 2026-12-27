@@ -33,7 +33,9 @@ videos and hidden photos, and for each an `ID.json` with its caption and dates. 
 starts after a minute and looks for new ones every six hours, but only copies while
 nobody has used the page for ten minutes. Files over 64 MB are left out and logged. Set
 `GOMEMLIMIT`: a file takes several times its size in memory. Nothing is ever
-removed from there, also not when somebody deletes a photo from the frame.
+removed from there, also not when somebody deletes a photo from the frame. Of a video,
+the frame only hands out a still image. The page takes photos from this copy when it
+can, and shows the gallery from it, with a notice, while the frame cannot be reached.
 
 `-setup` adds the page `/einrichten`, where people are paired. Only start with it
 while the site cannot be reached by strangers, or block `/einrichten`,

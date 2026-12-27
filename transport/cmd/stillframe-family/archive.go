@@ -47,6 +47,71 @@ type archive struct {
 	fetch func(id int64, kind string) (*mobile.Original, error)
 	by    func(id int64) string
 	saved func(archived)
+
+	mu    sync.Mutex
+	known []mobile.ArchiveItem // What list.json says.
+	gone  map[int64]bool       // Deleted on the page; an older list may still arrive.
+}
+
+// setList keeps the frame's list, for showing the photos while it is off.
+func (a *archive) setList(items []mobile.ArchiveItem) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	items = slices.DeleteFunc(slices.Clone(items), func(item mobile.ArchiveItem) bool { return a.gone[item.ID] })
+	data, err := json.MarshalIndent(items, "", " ")
+	if err != nil {
+		return err
+	}
+	a.known = items
+	return writeFile(filepath.Join(a.dir, "list.json"), data)
+}
+
+// deleted takes a photo off the list. Its files stay.
+func (a *archive) deleted(id int64) error {
+	a.mu.Lock()
+	if a.gone == nil {
+		a.gone = map[int64]bool{}
+	}
+	a.gone[id] = true
+	items := a.known
+	a.mu.Unlock()
+	if items == nil { // No round has finished yet.
+		return nil
+	}
+	return a.setList(items)
+}
+
+// listing is a stand-in for the frame's own: the photos as of the last round, as far
+// as they were copied. It is empty when there are none.
+func (a *archive) listing() []mobile.ArchiveItem {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	var items []mobile.ArchiveItem
+	for _, item := range a.known {
+		if _, err := os.Stat(a.path(item.ID, "json")); item.Type == "picture" && err == nil {
+			items = append(items, item)
+		}
+	}
+	return items
+}
+
+// photo returns the file of a photo that is on the list.
+func (a *archive) photo(id int64) ([]byte, error) {
+	a.mu.Lock()
+	listed := slices.ContainsFunc(a.known, func(item mobile.ArchiveItem) bool { return item.ID == id && item.Type == "picture" })
+	a.mu.Unlock()
+	if !listed {
+		return nil, os.ErrNotExist
+	}
+	data, err := os.ReadFile(a.path(id, "json"))
+	if err != nil {
+		return nil, err
+	}
+	var entry archived
+	if err := json.Unmarshal(data, &entry); err != nil {
+		return nil, err
+	}
+	return os.ReadFile(filepath.Join(a.dir, filepath.Base(entry.File)))
 }
 
 // captions of photos that were not sent from here. The frame's list has none, so
@@ -133,8 +198,15 @@ func (s *server) newArchive(dir string) (*archive, error) {
 		}
 		return err
 	}
+	var known []mobile.ArchiveItem
+	if data, err := os.ReadFile(filepath.Join(dir, "list.json")); err == nil {
+		if err := json.Unmarshal(data, &known); err != nil {
+			log.Printf("archive: list.json: %v", err) // The next round replaces it.
+		}
+	}
 	return &archive{
-		dir: dir, pause: time.Second, free: freeDisk, saved: s.captions.add,
+		known: known,
+		dir:   dir, pause: time.Second, free: freeDisk, saved: s.captions.add,
 		quiet: func() {
 			for left := s.busyFor(); left > 0; left = s.busyFor() {
 				time.Sleep(left)
@@ -183,11 +255,7 @@ func (a *archive) round() error {
 	if err != nil {
 		return err
 	}
-	data, err := json.MarshalIndent(items, "", " ")
-	if err != nil {
-		return err
-	}
-	if err := writeFile(filepath.Join(a.dir, "list.json"), data); err != nil {
+	if err := a.setList(items); err != nil {
 		return err
 	}
 	var missing []mobile.ArchiveItem

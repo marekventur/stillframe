@@ -207,6 +207,14 @@ $('logout').addEventListener('submit', async (event) => {
 
 // ---------- Photos on the frame ----------
 
+$('retry').addEventListener('click', async () => {
+  $('retry').disabled = true;
+  $('retry').textContent = 'Wird versucht …';
+  await loadGallery();
+  $('retry').disabled = false;
+  $('retry').textContent = 'Noch einmal versuchen';
+});
+
 async function loadGallery() {
   state.request?.abort();
   const { signal } = state.request = new AbortController();
@@ -224,6 +232,7 @@ async function loadGallery() {
   } catch (error) {
     if (signal.aborted) return;
     state.gallery = null;
+    $('offline').hidden = true;
     $('posts').replaceChildren();
     $('tabs').hidden = true;
     $('empty').replaceChildren(element('p', '', error.message), button('text', 'Noch einmal versuchen', loadGallery));
@@ -321,7 +330,8 @@ function photoButton(photo) {
 const yearOf = (photo) => String(new Date(photo.uploadDate).getFullYear());
 
 function showGallery(keepPlace = false) {
-  const { canView, photos } = state.gallery;
+  const { canView, offline, photos } = state.gallery;
+  $('offline').hidden = !offline;
   const mine = photos.filter((photo) => photo.mine);
   if (!mine.length) state.filter = 'all';
   const years = [...new Set(photos.map(yearOf))].sort().reverse();

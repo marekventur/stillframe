@@ -73,6 +73,7 @@ func main() {
 		if err != nil {
 			log.Fatal(err)
 		}
+		s.archive = a
 		go a.run(s.viewer.paired)
 	}
 	log.Printf("serving %s on %s, setup page: %v", *host, listener.Addr(), *setup)

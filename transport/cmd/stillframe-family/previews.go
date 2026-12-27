@@ -2,7 +2,48 @@
 
 package main
 
-import "sync"
+import (
+	"bytes"
+	"errors"
+	"image"
+	"image/jpeg"
+	_ "image/png"
+	"sync"
+
+	"golang.org/x/image/draw"
+	_ "golang.org/x/image/webp"
+)
+
+const (
+	previewSide = 570 // As large as the frame's own previews.
+	// Decoding takes a few bytes per pixel, and anyone paired can send anything.
+	maxPreviewPixels = 25_000_000
+)
+
+// shrink makes a preview of a photo from the archive. Frameo's apps turn photos
+// upright before sending, so there is no rotation to look for.
+func shrink(data []byte) ([]byte, error) {
+	config, _, err := image.DecodeConfig(bytes.NewReader(data))
+	if err != nil {
+		return nil, err
+	}
+	w, h := config.Width, config.Height
+	if w <= 0 || h <= 0 || w > maxPreviewPixels/h {
+		return nil, errors.New("too many pixels for a preview")
+	}
+	photo, _, err := image.Decode(bytes.NewReader(data))
+	if err != nil {
+		return nil, err
+	}
+	if long := max(w, h); long > previewSide {
+		w, h = max(1, w*previewSide/long), max(1, h*previewSide/long)
+	}
+	small := image.NewRGBA(image.Rect(0, 0, w, h))
+	draw.BiLinear.Scale(small, small.Bounds(), photo, photo.Bounds(), draw.Src, nil)
+	var out bytes.Buffer
+	err = jpeg.Encode(&out, small, &jpeg.Options{Quality: 80})
+	return out.Bytes(), err
+}
 
 // previews keeps small copies of the frame's photos in memory, never on disk.
 // Fetching one through the relay is slow and they go one at a time.

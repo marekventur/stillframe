@@ -80,6 +80,7 @@ footer p { margin-bottom: 10px; }
 /* Gallery: one block per sending */
 .top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; column-gap: 16px; margin-bottom: 6px; }
 .message { display: flex; gap: 8px; margin: 4px 0 8px; font-weight: 600; }
+.offline { margin: 4px 0 14px; padding: 12px 14px 2px; border-radius: 3px; background: var(--field); }
 .tabs { display: flex; gap: 24px; margin-bottom: 14px; }
 .year { position: relative; display: flex; align-items: center; margin-left: auto; }
 .year select {

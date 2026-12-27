@@ -52,6 +52,7 @@ type server struct {
 	// and sending, listing and large photos are not stuck behind a gallery.
 	previewLane chan struct{}
 	captions    captions
+	archive     *archive     // Or nil.
 	lastUse     atomic.Int64 // By somebody who is logged in; nanoseconds since 1970.
 }
 
@@ -331,7 +332,7 @@ func (s *server) send(w http.ResponseWriter, r *http.Request) {
 
 // ---------- The frame's photos ----------
 
-const viewProblem = "Die Fotos lassen sich gerade nicht laden. Schicken kannst du vielleicht trotzdem."
+const viewProblem = "Der Bilderrahmen ist gerade nicht erreichbar. Ist er eingeschaltet und im WLAN?"
 
 func (s *server) photos(w http.ResponseWriter, r *http.Request) {
 	type photo struct {
@@ -353,9 +354,13 @@ func (s *server) photos(w http.ResponseWriter, r *http.Request) {
 	}
 	l, err := v.list()
 	v.release()
-	if err != nil {
-		frameProblem(w, v, err, viewProblem)
-		return
+	offline := err != nil
+	if offline {
+		if l = s.archivedList(); l == nil {
+			frameProblem(w, v, err, viewProblem)
+			return
+		}
+		log.Printf("%s: showing the archive: %v", v.ID, err)
 	}
 	me := s.current(r)
 	photos := []photo{}
@@ -378,9 +383,25 @@ func (s *server) photos(w http.ResponseWriter, r *http.Request) {
 		photos = append(photos, entry)
 	}
 	respond(w, map[string]any{
-		"canView": l.CanView, "canDelete": l.CanManage, "photos": photos,
+		"canView": l.CanView, "canDelete": l.CanManage, "photos": photos, "offline": offline,
 		"screen": [2]int{l.ScreenWidth, l.ScreenHeight},
 	})
+}
+
+// archivedList is the frame's list as of the last archive round, or nil.
+func (s *server) archivedList() *listing {
+	if s.archive == nil {
+		return nil
+	}
+	items := s.archive.listing()
+	if len(items) == 0 {
+		return nil
+	}
+	l := &listing{CanView: true}
+	for _, item := range items {
+		l.Photos = append(l.Photos, listedPhoto{ID: item.ID, PhotoDate: item.Taken, UploadDate: item.Received, Visible: item.Visible})
+	}
+	return l
 }
 
 func photoID(w http.ResponseWriter, r *http.Request) (int64, bool) {
@@ -412,7 +433,9 @@ func (s *server) photo(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		var err error
-		if data, err = s.fetch(r, id, preview); err != nil {
+		if data = s.fromArchive(id, preview); data != nil {
+			// No need to ask the frame, which is slow and may be off.
+		} else if data, err = s.fetch(r, id, preview); err != nil {
 			frameProblem(w, s.viewer, err, "Dieses Foto kann gerade nicht geladen werden.")
 			return
 		}
@@ -433,6 +456,24 @@ func (s *server) photo(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "private, max-age=604800, immutable")
 	}
 	w.Write(data)
+}
+
+// fromArchive returns nil when the frame has to be asked.
+func (s *server) fromArchive(id int64, preview bool) []byte {
+	if s.archive == nil {
+		return nil
+	}
+	data, err := s.archive.photo(id)
+	if err == nil && preview {
+		data, err = shrink(data)
+	}
+	if err != nil {
+		if !errors.Is(err, os.ErrNotExist) {
+			log.Printf("archive: photo %d: %v", id, err)
+		}
+		return nil
+	}
+	return data
 }
 
 func (s *server) fetch(r *http.Request, id int64, preview bool) ([]byte, error) {
@@ -491,6 +532,11 @@ func (s *server) deletePhoto(w http.ResponseWriter, r *http.Request) {
 	}
 	log.Printf("%s deleted photo %d", me.ID, id)
 	s.previews.drop(id)
+	if s.archive != nil {
+		if err := s.archive.deleted(id); err != nil {
+			log.Printf("archive: could not take a deleted photo off the list: %v", err)
+		}
+	}
 	if err := s.sent.forget(id); err != nil {
 		log.Printf("could not forget a deleted photo: %v", err)
 	}
