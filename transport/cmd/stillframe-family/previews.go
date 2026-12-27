@@ -16,8 +16,8 @@ import (
 
 const (
 	previewSide = 570 // As large as the frame's own previews.
-	// Decoding takes a few bytes per pixel, and anyone paired can send anything.
-	maxPreviewPixels = 25_000_000
+	// Decoding can take over 20 bytes per pixel, and anyone paired can send anything.
+	maxPreviewPixels = 20_000_000
 )
 
 // shrink makes a preview of a photo from the archive. Frameo's apps turn photos

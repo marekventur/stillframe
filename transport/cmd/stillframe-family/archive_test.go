@@ -219,8 +219,8 @@ func TestGalleryFromTheArchiveWhileTheFrameIsOff(t *testing.T) {
 
 func TestShrinkRefusesHugeImages(t *testing.T) {
 	var file bytes.Buffer
-	png.Encode(&file, image.NewPaletted(image.Rect(0, 0, 6000, 5000), color.Palette{color.Black}))
+	png.Encode(&file, image.NewPaletted(image.Rect(0, 0, 5000, 4100), color.Palette{color.Black}))
 	if _, err := shrink(file.Bytes()); err == nil {
-		t.Error("decoded 30 million pixels")
+		t.Error("decoded 20.5 million pixels")
 	}
 }

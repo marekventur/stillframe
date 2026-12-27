@@ -57,6 +57,10 @@ type archive struct {
 func (a *archive) setList(items []mobile.ArchiveItem) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	return a.setListLocked(items)
+}
+
+func (a *archive) setListLocked(items []mobile.ArchiveItem) error {
 	items = slices.DeleteFunc(slices.Clone(items), func(item mobile.ArchiveItem) bool { return a.gone[item.ID] })
 	data, err := json.MarshalIndent(items, "", " ")
 	if err != nil {
@@ -69,16 +73,15 @@ func (a *archive) setList(items []mobile.ArchiveItem) error {
 // deleted takes a photo off the list. Its files stay.
 func (a *archive) deleted(id int64) error {
 	a.mu.Lock()
+	defer a.mu.Unlock()
 	if a.gone == nil {
 		a.gone = map[int64]bool{}
 	}
 	a.gone[id] = true
-	items := a.known
-	a.mu.Unlock()
-	if items == nil { // No round has finished yet.
+	if a.known == nil { // No round has finished yet.
 		return nil
 	}
-	return a.setList(items)
+	return a.setListLocked(a.known)
 }
 
 // listing is a stand-in for the frame's own: the photos as of the last round, as far
